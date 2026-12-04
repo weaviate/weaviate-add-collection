@@ -1,6 +1,10 @@
 # Weaviate Add Collection (minimal)
 
-**[Live demo → weaviate.github.io/weaviate-add-collection](https://weaviate.github.io/weaviate-add-collection/)**
+<p align="center">
+  <a href="https://weaviate.github.io/weaviate-add-collection/">
+    <img src="https://img.shields.io/badge/%E2%96%B6%20Try%20me%20now-00A86B?style=for-the-badge" alt="Try me now" height="56">
+  </a>
+</p>
 
 A minimal React app (Vite) with a Collection component to compose a Weaviate collection JSON.
 
