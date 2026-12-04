@@ -1,15 +1,27 @@
 /**
- * This utility extracts configuration options for vectorizer modules
- * directly from the Weaviate client TypeScript definitions.
- * 
- * It dynamically infers the available configuration fields for each
- * vectorizer module based on the TypeScript type definitions.
- * 
+ * Configuration options for vectorizer, generative and reranker modules.
+ *
+ * IMPORTANT: these tables are a HAND-MAINTAINED MIRROR of the weaviate-client
+ * TypeScript definitions. Nothing is read from the `.d.ts` files at build or
+ * runtime — the import below is deliberately commented out. When the client
+ * gains a module or a field, someone has to transcribe it here by hand, so the
+ * tables drift silently. `moduleConfigExtractor.test.js` asserts that every
+ * module defined here is reachable from the dropdown in `constants/options.js`,
+ * which catches one half of that drift; the other half (client gains a module
+ * neither file knows about) still needs a manual audit on each client bump.
+ *
+ * Keys must be real server module names. The client also exposes helpers such
+ * as text2vec-azure-openai and text2vec-google-gemini, which it rewrites to
+ * text2vec-openai / text2vec-google before sending; the server rejects the
+ * helper names, so their settings live on the real modules here.
+ *
+ * Last transcribed against: weaviate-client 3.14.0.
+ *
  * ## How to Discover Properties for Each Vectorizer Module
- * 
+ *
  * To find the available configuration properties for a vectorizer module,
  * inspect the TypeScript definitions from the weaviate-client package:
- * 
+ *
  * ```bash
  * # Navigate to the weaviate-client package
  * cd node_modules/weaviate-client
@@ -114,8 +126,9 @@ const VECTORIZER_CONFIG_FIELDS = {
   },
   'multi2vec-google': {
     fields: [
-      { name: 'projectId', type: 'string', required: true, description: 'The project ID of the model in GCP.' },
-      { name: 'location', type: 'string', required: true, description: 'The location where the model runs.' },
+      { name: 'apiEndpoint', type: 'string', description: 'The API endpoint to use without a leading scheme. Set to generativelanguage.googleapis.com to use the Gemini API instead of Vertex AI.' },
+      { name: 'projectId', type: 'string', description: 'The project ID of the model in GCP. REQUIRED for Vertex AI.' },
+      { name: 'location', type: 'string', description: 'The location where the model runs. REQUIRED for Vertex AI.' },
       { name: 'imageFields', type: 'string[]', description: 'The image fields used when vectorizing.' },
       { name: 'textFields', type: 'string[]', description: 'The text fields used when vectorizing.' },
       { name: 'videoFields', type: 'string[]', description: 'The video fields used when vectorizing.' },
@@ -162,13 +175,6 @@ const VECTORIZER_CONFIG_FIELDS = {
       { name: 'model', type: 'string', description: 'The model to use. REQUIRED for service bedrock.' },
     ]
   },
-  'text2vec-azure-openai': {
-    fields: [
-      { name: 'resourceName', type: 'string', required: true, description: 'The Azure resource name.' },
-      { name: 'deploymentId', type: 'string', required: true, description: 'The deployment ID.' },
-      { name: 'baseURL', type: 'string', description: 'The base URL to use where API requests should go.' },
-    ]
-  },
   'text2vec-cohere': {
     fields: [
       { name: 'baseURL', type: 'string', description: 'The base URL to use where API requests should go.' },
@@ -213,6 +219,14 @@ const VECTORIZER_CONFIG_FIELDS = {
       { name: 'truncate', type: 'boolean', description: 'Whether to truncate when vectorising.' },
     ]
   },
+  // model is required: the server has no default, and the client's factory
+  // makes opts mandatory for the same reason.
+  'text2vec-digitalocean': {
+    fields: [
+      { name: 'model', type: 'string', required: true, description: 'The model to use (e.g., qwen3-embedding-0.6b).' },
+      { name: 'baseURL', type: 'string', description: 'The base URL to use where API requests should go. Defaults to https://inference.do-ai.run.' },
+    ]
+  },
   'text2vec-mistral': {
     fields: [
       { name: 'baseURL', type: 'string', description: 'The base URL to use where API requests should go.' },
@@ -237,22 +251,18 @@ const VECTORIZER_CONFIG_FIELDS = {
       { name: 'model', type: 'string', description: 'The model to use (e.g., text-embedding-3-small).' },
       { name: 'modelVersion', type: 'string', description: 'The model version to use.' },
       { name: 'type', type: 'string', description: 'The type of model to use (text, code).' },
+      { name: 'resourceName', type: 'string', description: 'The Azure resource name. Azure OpenAI only; requires deploymentId.' },
+      { name: 'deploymentId', type: 'string', description: 'The Azure deployment ID. Azure OpenAI only; requires resourceName.' },
     ]
   },
   'text2vec-google': {
     fields: [
-      { name: 'apiEndpoint', type: 'string', description: 'The API endpoint to use without a leading scheme.' },
+      { name: 'apiEndpoint', type: 'string', description: 'The API endpoint to use without a leading scheme. Set to generativelanguage.googleapis.com to use the Gemini API instead of Vertex AI.' },
       { name: 'dimensions', type: 'number', description: 'The dimensionality of the vector once embedded.' },
       { name: 'model', type: 'string', description: 'The model ID to use.' },
       { name: 'modelId', type: 'string', description: 'The model ID to use (deprecated - use model instead).' },
       { name: 'projectId', type: 'string', description: 'The project ID to use.' },
       { name: 'titleProperty', type: 'string', description: 'The Weaviate property name to use as the title.' },
-    ]
-  },
-  'text2vec-google-ai-studio': {
-    fields: [
-      { name: 'model', type: 'string', description: 'The model ID to use.' },
-      { name: 'titleProperty', type: 'string', description: 'The Weaviate property name to use as the title.' }
     ]
   },
   'text2vec-transformers': {
@@ -288,6 +298,13 @@ const VECTORIZER_CONFIG_FIELDS = {
     fields: [
       { name: 'imageFields', type: 'string[]', description: 'The image fields used when vectorizing.' },
       { name: 'textFields', type: 'string[]', description: 'The text fields used when vectorizing.' }
+    ]
+  },
+  'multi2multivec-weaviate': {
+    fields: [
+      { name: 'baseURL', type: 'string', description: 'The base URL to use where API requests should go.' },
+      { name: 'model', type: 'string', description: 'The model to use (e.g., ModernVBERT/colmodernvbert).' },
+      { name: 'imageFields', type: 'string[]', description: 'The image fields used when vectorizing.' }
     ]
   },
   'text2vec-morph': {

@@ -3,6 +3,7 @@ import { indexTypeOptions, getVectorizerModuleOptions } from '../constants/optio
 import ModuleConfigForm from './ModuleConfigForm'
 import { VersionGated, useVersionFilteredOptions } from '../context/VersionContext'
 import DOC_LINKS from '../constants/docLinks.json'
+import { isMultiVectorModule, supportsMultiVector } from '../utils/vectorizerUtils'
 
 export default function VectorConfigItem({
   value,
@@ -17,7 +18,13 @@ export default function VectorConfigItem({
   const vectorizerOptions = useVersionFilteredOptions(getVectorizerModuleOptions(availableModules))
 
   // Version-filtered index type options (removes 'dynamic' if below 1.25.0)
-  const filteredIndexTypeOptions = useVersionFilteredOptions(indexTypeOptions)
+  // Multi-vector modules can only be indexed with HNSW.
+  const needsMultiVectorIndex = !value.bringOwnVectors && isMultiVectorModule(value.vectorizer)
+  const filteredIndexTypeOptions = useVersionFilteredOptions(indexTypeOptions).map(opt => (
+    needsMultiVectorIndex && !opt.disabled && opt.value !== 'hnsw'
+      ? { ...opt, disabled: true, helpText: 'Not supported by multi-vector modules' }
+      : opt
+  ))
   // Whether RQ quantization is available in the current version
   const filteredFlatQuantizerOptions = useVersionFilteredOptions([
     { value: 'none', label: 'None' },
@@ -60,8 +67,28 @@ export default function VectorConfigItem({
     onChange({ ...value, [field]: val })
   }
 
+  function updateVectorizer(vectorizer) {
+    const next = { ...value, vectorizer }
+    if (isMultiVectorModule(vectorizer)) next.indexType = 'hnsw'
+    onChange(next)
+  }
+
   function updateModuleConfig(moduleConfig) {
     update('moduleConfig', moduleConfig)
+  }
+
+  // State is held in the server's wire shape (nested `enabled` flags) so that
+  // import needs no translation -- the HNSW import paths spread indexConfig
+  // wholesale and the serializer passes unknown keys through.
+  function updateMultivector(field, val) {
+    const multivector = { ...(value.indexConfig?.multivector || {}), [field]: val }
+    update('indexConfig', { ...value.indexConfig, multivector })
+  }
+
+  function updateMuvera(field, val) {
+    const multivector = value.indexConfig?.multivector || {}
+    const muvera = { ...(multivector.muvera || {}), [field]: val }
+    update('indexConfig', { ...value.indexConfig, multivector: { ...multivector, muvera } })
   }
 
   // Handle property selection for vectorization
@@ -300,7 +327,7 @@ export default function VectorConfigItem({
                       <label>Vectorizer Module</label>
                       <select
                         value={value.vectorizer || ''}
-                        onChange={(e) => update('vectorizer', e.target.value)}
+                        onChange={(e) => updateVectorizer(e.target.value)}
                       >
                         <option value="">Select a vectorizer module...</option>
                         {vectorizerOptions.map((opt) => (
@@ -506,6 +533,111 @@ export default function VectorConfigItem({
                       </label>
                       <small className="hint">Skip building the HNSW index (default: false)</small>
                     </div>
+
+                    {supportsMultiVector(value) && (
+                    <VersionGated featureId="multiVectorHnsw">
+                      <div className="nested-section">
+                        <div className="nested-section-title">Multi-Vector (ColBERT)</div>
+                        <div className="field">
+                          <label htmlFor={`hnsw-multivector-enabled-${index}`}>
+                            <input
+                              id={`hnsw-multivector-enabled-${index}`}
+                              type="checkbox"
+                              checked={value.indexConfig?.multivector?.enabled || false}
+                              onChange={(e) => updateMultivector('enabled', e.target.checked)}
+                              style={{ width: 'auto', marginRight: '8px' }}
+                            />
+                            Enable Multi-Vector
+                          </label>
+                          <small className="hint">
+                            Stores several vectors per object instead of one. Available for your
+                            own vectors and for the ColBERT-style modules (text2multivec-*,
+                            multi2multivec-*).
+                          </small>
+                        </div>
+
+                        {value.indexConfig?.multivector?.enabled && (
+                          <>
+                            <div className="field">
+                              <label htmlFor={`hnsw-multivector-aggregation-${index}`}>Aggregation</label>
+                              <select
+                                id={`hnsw-multivector-aggregation-${index}`}
+                                value={value.indexConfig?.multivector?.aggregation || 'maxSim'}
+                                onChange={(e) => updateMultivector('aggregation', e.target.value)}
+                              >
+                                <option value="maxSim">maxSim</option>
+                              </select>
+                              <small className="hint">How the per-vector scores are combined (default: maxSim)</small>
+                            </div>
+
+                            <VersionGated featureId="muveraEncoding">
+                              <div className="nested-section">
+                                <div className="nested-section-title">MUVERA Encoding</div>
+                                <div className="field">
+                                  <label htmlFor={`hnsw-muvera-enabled-${index}`}>
+                                    <input
+                                      id={`hnsw-muvera-enabled-${index}`}
+                                      type="checkbox"
+                                      checked={value.indexConfig?.multivector?.muvera?.enabled || false}
+                                      onChange={(e) => updateMuvera('enabled', e.target.checked)}
+                                      style={{ width: 'auto', marginRight: '8px' }}
+                                    />
+                                    Enable MUVERA
+                                  </label>
+                                  <small className="hint">
+                                    Compresses multi-vector embeddings into a single fixed-size
+                                    vector, trading some recall for much lower memory use.
+                                  </small>
+                                </div>
+
+                                {value.indexConfig?.multivector?.muvera?.enabled && (
+                                  <>
+                                    <div className="field">
+                                      <label htmlFor={`hnsw-muvera-ksim-${index}`}>KSim</label>
+                                      <input
+                                        id={`hnsw-muvera-ksim-${index}`}
+                                        type="number"
+                                        step="1"
+                                        min="1"
+                                        max="10"
+                                        value={value.indexConfig?.multivector?.muvera?.ksim ?? ''}
+                                        onChange={(e) => updateMuvera('ksim', e.target.value)}
+                                      />
+                                      <small className="hint">Number of SimHash projections. Range: 1–10 (default: 4)</small>
+                                    </div>
+                                    <div className="field">
+                                      <label htmlFor={`hnsw-muvera-dprojections-${index}`}>DProjections</label>
+                                      <input
+                                        id={`hnsw-muvera-dprojections-${index}`}
+                                        type="number"
+                                        step="1"
+                                        min="1"
+                                        value={value.indexConfig?.multivector?.muvera?.dprojections ?? ''}
+                                        onChange={(e) => updateMuvera('dprojections', e.target.value)}
+                                      />
+                                      <small className="hint">Dimensionality of each projection. Minimum: 1 (default: 16)</small>
+                                    </div>
+                                    <div className="field">
+                                      <label htmlFor={`hnsw-muvera-repetitions-${index}`}>Repetitions</label>
+                                      <input
+                                        id={`hnsw-muvera-repetitions-${index}`}
+                                        type="number"
+                                        step="1"
+                                        min="1"
+                                        value={value.indexConfig?.multivector?.muvera?.repetitions ?? ''}
+                                        onChange={(e) => updateMuvera('repetitions', e.target.value)}
+                                      />
+                                      <small className="hint">Number of encoding repetitions. Minimum: 1 (default: 10)</small>
+                                    </div>
+                                  </>
+                                )}
+                              </div>
+                            </VersionGated>
+                          </>
+                        )}
+                      </div>
+                    </VersionGated>
+                    )}
                   </div>
                 )}
 
