@@ -2,7 +2,7 @@
  * Tests for HFresh index parameters.
  *
  * searchProbe has no fixed default to elide: the server raised it from 64 to
- * 256 in 1.37.10 / 1.38.2 / 1.39.0 (weaviate 1e624931d). Any value the user
+ * 256 in 1.36.20 / 1.37.10 / 1.38.2 / 1.39.0 (weaviate 1e624931d). Any value the user
  * set is therefore always emitted, and an empty field means "server default".
  */
 import { describe, it, expect } from 'vitest'
@@ -205,4 +205,80 @@ describe('HFresh multi-vector — version gating', () => {
 
     expect(tooltip()).toBeNull()
   })
+})
+
+describe('HFresh — values and combinations the server mishandles', () => {
+  const on = { enabled: true, muvera: { enabled: true } }
+
+  it.each([0, -5])('drops searchProbe %s', async (searchProbe) => {
+    const { container } = render(<Collection initialJson={hfreshWith({ replicas: 6, searchProbe })} />)
+    await waitForRender(container)
+
+    expect(indexConfigOf(container)).toEqual({ replicas: 6 })
+  })
+
+  it('does not carry multi-vector over when switching from HNSW', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<Collection />)
+    await waitForRender(container)
+    await user.click(screen.getByRole('button', { name: /vectorizer configuration/i }))
+    await user.click(screen.getByRole('button', { name: /add vector config/i }))
+    await user.click(screen.getByRole('button', { name: /^index configuration$/i }))
+    await user.click(screen.getByLabelText(/enable multi-vector/i))
+    await waitFor(() => expect(indexConfigOf(container).multivector).toEqual({ enabled: true }))
+
+    await user.selectOptions(container.querySelector('#index-type-0'), 'hfresh')
+    await waitFor(() => expect(readJson(container).vectorConfig.default.vectorIndexType).toBe('hfresh'))
+    expect(indexConfigOf(container) || {}).not.toHaveProperty('multivector')
+  })
+
+  it.each([['1.39.17', false], ['1.40.0', true]])('on %s emits multi-vector = %s', async (version, emitted) => {
+    const { container } = render(
+      <Collection weaviateVersion={version} initialJson={hfreshWith({ replicas: 6, multivector: on })} />
+    )
+    await waitForRender(container)
+
+    expect('multivector' in indexConfigOf(container)).toBe(emitted)
+  })
+
+  it('is neither offered nor emitted for single-vector modules', async () => {
+    const user = userEvent.setup()
+    const { container } = render(
+      <Collection initialJson={hfreshWith({ replicas: 6, multivector: on }, { 'text2vec-openai': {} })} />
+    )
+    await waitForRender(container)
+    expect(indexConfigOf(container)).not.toHaveProperty('multivector')
+
+    await user.click(screen.getByRole('button', { name: /vectorizer configuration/i }))
+    await user.click(screen.getByRole('button', { name: /^index configuration$/i }))
+    expect(container.querySelector('#hfresh-multivector-enabled-0')).toBeNull()
+  })
+
+  it('warns when the encoded length exceeds the server cap', async () => {
+    const user = userEvent.setup()
+    const { container } = render(
+      <Collection initialJson={hfreshWith({
+        multivector: { enabled: true, muvera: { enabled: true, dprojections: 1024, repetitions: 256 } },
+      })} />
+    )
+    await waitForRender(container)
+    await user.click(screen.getByRole('button', { name: /vectorizer configuration/i }))
+    await user.click(screen.getByRole('button', { name: /^index configuration$/i }))
+
+    expect(screen.getByRole('alert').textContent).toContain('1,048,576')
+  })
+
+  it.each([['1.40.5', true], ['1.40.6', false], ['1.41.0', false]])(
+    'for multi-vector modules on %s, HFresh disabled = %s', async (version, disabled) => {
+      const user = userEvent.setup()
+      const json = hfreshWith({}, { 'text2multivec-jinaai': {} })
+      json.vectorConfig.default.vectorIndexType = 'hnsw'
+      const { container } = render(<Collection weaviateVersion={version} initialJson={json} />)
+      await waitForRender(container)
+      await user.click(screen.getByRole('button', { name: /vectorizer configuration/i }))
+      await user.click(screen.getByRole('button', { name: /^index configuration$/i }))
+
+      expect(screen.getByRole('option', { name: /^HFresh/ }).disabled).toBe(disabled)
+    }
+  )
 })

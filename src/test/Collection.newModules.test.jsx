@@ -37,6 +37,14 @@ function vectorizerSelect(container) {
   return label.parentElement.querySelector('select')
 }
 
+// Import keeps any module key as-is, so a round-trip alone does not show that the
+// form knows about a field. These check that it is rendered.
+async function expectFormFields(user, container, names) {
+  await user.click(screen.getByRole('button', { name: /vectorizer configuration/i }))
+  const labels = Array.from(container.querySelectorAll('label')).map(l => l.textContent.replace('*', '').trim())
+  expect(labels).toEqual(expect.arrayContaining(names))
+}
+
 function optionFor(select, value) {
   return Array.from(select.options).find(o => o.value === value)
 }
@@ -385,27 +393,22 @@ describe('generative-digitalocean', () => {
     expect(doOption().disabled).toBe(false)
   })
 
-  it('is enabled for Weaviate >= 1.39.2', async () => {
+  it.each([
+    ['1.37.14', '1.37.15'], ['1.37.15', null],
+    ['1.38.12', '1.38.13'], ['1.38.13', null],
+    ['1.39.1', '1.39.2'], ['1.39.2', null], ['1.40.0', null],
+  ])('on %s requires %s', async (version, required) => {
     const user = userEvent.setup()
-    const { container } = render(<Collection weaviateVersion="1.39.2" />)
+    const { container } = render(<Collection weaviateVersion={version} />)
     await waitForRender(container)
     await openGenerativeAndEnable(user)
 
-    expect(doOption().disabled).toBe(false)
-  })
-
-  // 1.39.0 and 1.39.1 do not ship the module; it first lands natively in 1.39.2.
-  it('is disabled with help text one patch below the minimum', async () => {
-    const user = userEvent.setup()
-    const { container } = render(<Collection weaviateVersion="1.39.1" />)
-    await waitForRender(container)
-    await openGenerativeAndEnable(user)
-
-    expect(doOption().disabled).toBe(true)
-    expect(doOption().textContent).toContain('1.39.2')
+    expect(doOption().disabled).toBe(required !== null)
+    if (required) expect(doOption().textContent).toContain(required)
   })
 
   it('round-trips all fields through import', async () => {
+    const user = userEvent.setup()
     const config = {
       model: 'nemotron-3.5-super-vl',
       baseURL: 'https://inference.do-ai.run',
@@ -422,6 +425,10 @@ describe('generative-digitalocean', () => {
     await waitForRender(container)
 
     expect(readJson(container).moduleConfig?.['generative-digitalocean']).toEqual(config)
+
+    await user.click(screen.getByRole('button', { name: /generative configuration/i }))
+    const labels = Array.from(container.querySelectorAll('label')).map(l => l.textContent.replace('*', '').trim())
+    expect(labels).toEqual(expect.arrayContaining(Object.keys(config)))
   })
 })
 
@@ -439,27 +446,22 @@ describe('multi2vec-twelvelabs', () => {
     expect(opt.disabled).toBe(false)
   })
 
-  it('is enabled for Weaviate >= 1.39.0', async () => {
+  it.each([
+    ['1.37.14', '1.37.15'], ['1.37.15', null],
+    ['1.38.8', '1.38.9'], ['1.38.9', null], ['1.39.0', null],
+  ])('on %s requires %s', async (version, required) => {
     const user = userEvent.setup()
-    const { container } = render(<Collection weaviateVersion="1.39.0" />)
-    await waitForRender(container)
-    await openVectorConfig(user)
-
-    expect(optionFor(vectorizerSelect(container), 'multi2vec-twelvelabs').disabled).toBe(false)
-  })
-
-  it('is disabled with help text below the minimum', async () => {
-    const user = userEvent.setup()
-    const { container } = render(<Collection weaviateVersion="1.38.99" />)
+    const { container } = render(<Collection weaviateVersion={version} />)
     await waitForRender(container)
     await openVectorConfig(user)
 
     const opt = optionFor(vectorizerSelect(container), 'multi2vec-twelvelabs')
-    expect(opt.disabled).toBe(true)
-    expect(opt.textContent).toContain('1.39.0')
+    expect(opt.disabled).toBe(required !== null)
+    if (required) expect(opt.textContent).toContain(required)
   })
 
   it('round-trips fields and weights through import', async () => {
+    const user = userEvent.setup()
     const config = {
       model: 'marengo3.0',
       baseURL: 'https://api.twelvelabs.io/v1.3',
@@ -482,6 +484,7 @@ describe('multi2vec-twelvelabs', () => {
     await waitForRender(container)
 
     expect(readJson(container).vectorConfig.default.vectorizer['multi2vec-twelvelabs']).toEqual(config)
+    await expectFormFields(user, container, ['model', 'baseURL', 'imageFields', 'textFields', 'weights'])
   })
 })
 
@@ -489,6 +492,7 @@ describe('multi2vec-twelvelabs', () => {
 
 describe('text2vec-aws — dimensions round-trip', () => {
   it('preserves dimensions alongside the bedrock settings', async () => {
+    const user = userEvent.setup()
     const config = { region: 'us-east-1', service: 'bedrock', model: 'amazon.titan-embed-text-v2:0', dimensions: 512 }
     const { container } = render(
       <Collection initialJson={{
@@ -499,6 +503,7 @@ describe('text2vec-aws — dimensions round-trip', () => {
     await waitForRender(container)
 
     expect(readJson(container).vectorConfig.default.vectorizer['text2vec-aws']).toEqual(config)
+    await expectFormFields(user, container, ['dimensions'])
   })
 })
 
@@ -506,6 +511,7 @@ describe('text2vec-aws — dimensions round-trip', () => {
 
 describe('text2vec-google — location round-trip', () => {
   it('preserves location alongside the Vertex settings', async () => {
+    const user = userEvent.setup()
     const config = {
       projectId: 'my-project',
       apiEndpoint: 'europe-west4-aiplatform.googleapis.com',
@@ -521,5 +527,6 @@ describe('text2vec-google — location round-trip', () => {
     await waitForRender(container)
 
     expect(readJson(container).vectorConfig.default.vectorizer['text2vec-google']).toEqual(config)
+    await expectFormFields(user, container, ['location'])
   })
 })

@@ -17,6 +17,8 @@ import { createDefaultShardingConfig } from '../constants/shardingDefaults'
 import { isSingleCharacter, supportsTextAnalyzer } from '../constants/tokenizationDefaults'
 import { toFiniteInt } from '../utils/numberUtils'
 import { supportsMultiVector } from '../utils/vectorizerUtils'
+import { parseVersion, missingVersion } from '../utils/versionUtils'
+import { VERSION_FEATURES } from '../constants/versionFeatures'
 
 // Server limits for the MUVERA parameters. Out-of-range values either get the
 // schema rejected (ksim) or make every later insert fail (the other two).
@@ -24,6 +26,13 @@ const MUVERA_LIMITS = {
   ksim: { min: 1, max: 10 },
   dprojections: { min: 1 },
   repetitions: { min: 1 },
+}
+
+// HFresh enforces upper bounds on create that HNSW does not.
+const HFRESH_MUVERA_LIMITS = {
+  ksim: { min: 1, max: 10 },
+  dprojections: { min: 1, max: 1024 },
+  repetitions: { min: 1, max: 256 },
 }
 
 /**
@@ -1210,21 +1219,26 @@ export default function Collection({
             indexConfig.replicas = ic.replicas
           }
           // No default to compare against: the server's changed from 64 to 256
-          // in 1.37.10 / 1.38.2 / 1.39.0, so an explicit value is always sent.
-          if (ic.searchProbe !== undefined && ic.searchProbe !== null) {
-            indexConfig.searchProbe = ic.searchProbe
-          }
-          // HFresh only stores multi-vectors MUVERA-encoded: the server rejects
-          // multivector.enabled without muvera.enabled, and muvera.enabled alone
+          // in 1.36.20 / 1.37.10 / 1.38.2 / 1.39.0, so an explicit value is
+          // always sent. The server accepts 0 and negatives but misreads them.
+          const searchProbe = toFiniteInt(ic.searchProbe, { min: 1 })
+          if (searchProbe !== undefined) indexConfig.searchProbe = searchProbe
+          // HFresh only stores multi-vectors MUVERA-encoded: from 1.40.6 the
+          // server rejects multivector.enabled without muvera.enabled (before
+          // that, inserts fail instead), and muvera.enabled alone
           // implies multivector. Either flag therefore emits both. aggregation
           // is an HNSW setting the HFresh parser never reads, so it is dropped.
+          // Servers without the feature silently ignore the block and create a
+          // single-vector collection, so it is not sent to them.
           const mv = ic.multivector
-          if (mv && (mv.enabled === true || mv.muvera?.enabled === true)) {
+          const hfreshMultiVectorAvailable = !weaviateVersion
+            || !missingVersion(parseVersion(weaviateVersion), VERSION_FEATURES.multiVectorHfresh)
+          if (hfreshMultiVectorAvailable && supportsMultiVector(config) && mv && (mv.enabled === true || mv.muvera?.enabled === true)) {
             const multivector = buildMultivectorConfig({
               ...mv,
               enabled: true,
               muvera: { ...(mv.muvera || {}), enabled: true },
-            })
+            }, HFRESH_MUVERA_LIMITS)
             delete multivector.aggregation
             indexConfig.multivector = multivector
           }
@@ -1296,7 +1310,7 @@ export default function Collection({
     })
 
     setGeneratedJson((prev) => ({ ...prev, vectorConfig: vectorConfigObject }))
-  }, [vectorConfigs])
+  }, [vectorConfigs, weaviateVersion])
 
   function prettyJson() {
     return JSON.stringify(generatedJson, null, 2)

@@ -419,11 +419,11 @@ See [TABS_DOCUMENTATION.md](TABS_DOCUMENTATION.md) for detailed information abou
 
 ### Dynamic Module Configuration
 
-When you select a vectorizer module, the application renders a configuration form built from a table of field definitions transcribed from the `weaviate-client` TypeScript types.
+When you select a vectorizer module, the application renders a configuration form built from a table of field definitions transcribed from the `@weaviate/core` TypeScript types.
 
 #### How It Works
 
-1. **Field Definitions:** `src/utils/moduleConfigExtractor.js` holds a table of the configuration fields for each module, transcribed by hand from the `weaviate-client` type definitions. Despite the file's name nothing is extracted at build or runtime — keeping it current is a manual step on each client bump.
+1. **Field Definitions:** `src/utils/moduleConfigExtractor.js` holds a table of the configuration fields for each module, transcribed by hand from the `@weaviate/core` type definitions. Despite the file's name nothing is extracted at build or runtime — keeping it current is a manual step on each client bump.
 
 2. **Dynamic Form Generation:** Based on the selected module, a configuration form is automatically generated with the appropriate fields.
 
@@ -574,12 +574,12 @@ the sharding settings are left out while multi-tenancy is enabled.
 ### Module Configuration System
 
 The module configuration tables mirror the type definitions in the
-`weaviate-client` library so the UI stays in sync with the API.
+`@weaviate/core` library so the UI stays in sync with the API.
 
 > **These tables are maintained by hand.** Nothing reads the `.d.ts` files at
-> build or runtime. When bumping `weaviate-client`, diff the `Vectorizer`,
+> build or runtime. When bumping `@weaviate/core`, diff the `Vectorizer`,
 > `GenerativeSearch` and `Reranker` unions in
-> `src/collections/config/types/` against `VECTORIZER_CONFIG_FIELDS` and
+> `node_modules/@weaviate/core/dist/src/config/types/` against `VECTORIZER_CONFIG_FIELDS` and
 > `allAvailableModules`. `moduleConfigExtractor.test.js` asserts that those two
 > repo files agree with each other, but it cannot know about a module neither
 > of them has heard of.
@@ -588,7 +588,7 @@ The module configuration tables mirror the type definitions in the
 
 1. **moduleConfigExtractor.js** (`src/utils/`)
    - Extracts configuration field definitions for each vectorizer module
-   - Based on TypeScript type definitions from `weaviate-client`
+   - Based on TypeScript type definitions from `@weaviate/core`
    - Provides validation and helper functions
    - Contains metadata about each field (name, type, description, required)
 
