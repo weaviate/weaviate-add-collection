@@ -1,9 +1,12 @@
 import React, { useState } from 'react'
 import { indexTypeOptions, getVectorizerModuleOptions } from '../constants/options'
 import ModuleConfigForm from './ModuleConfigForm'
-import { VersionGated, useVersionFilteredOptions } from '../context/VersionContext'
+import { VersionGated, useVersionFeature, useVersionFilteredOptions } from '../context/VersionContext'
 import DOC_LINKS from '../constants/docLinks.json'
 import { isMultiVectorModule, supportsMultiVector } from '../utils/vectorizerUtils'
+
+// Server cap on the MUVERA-encoded vector length for HFresh.
+const MAX_HFRESH_MUVERA_LENGTH = 1048576
 
 export default function VectorConfigItem({
   value,
@@ -18,11 +21,20 @@ export default function VectorConfigItem({
   const vectorizerOptions = useVersionFilteredOptions(getVectorizerModuleOptions(availableModules))
 
   // Version-filtered index type options (removes 'dynamic' if below 1.25.0)
-  // Multi-vector modules can only be indexed with HNSW.
+  // Multi-vector modules can only be indexed with HNSW and, on newer servers, HFresh.
+  const hfreshModules = useVersionFeature('multiVectorHfreshModules')
+  const canIndexMultiVectorModule = (indexType) =>
+    !indexType || indexType === 'hnsw' || (indexType === 'hfresh' && hfreshModules.available)
   const needsMultiVectorIndex = !value.bringOwnVectors && isMultiVectorModule(value.vectorizer)
   const filteredIndexTypeOptions = useVersionFilteredOptions(indexTypeOptions).map(opt => (
-    needsMultiVectorIndex && !opt.disabled && opt.value !== 'hnsw'
-      ? { ...opt, disabled: true, helpText: 'Not supported by multi-vector modules' }
+    needsMultiVectorIndex && !opt.disabled && !canIndexMultiVectorModule(opt.value)
+      ? {
+          ...opt,
+          disabled: true,
+          helpText: opt.value === 'hfresh'
+            ? `${hfreshModules.tooltip} with multi-vector modules`
+            : 'Not supported by multi-vector modules',
+        }
       : opt
   ))
   // Whether RQ quantization is available in the current version
@@ -69,7 +81,18 @@ export default function VectorConfigItem({
 
   function updateVectorizer(vectorizer) {
     const next = { ...value, vectorizer }
-    if (isMultiVectorModule(vectorizer)) next.indexType = 'hnsw'
+    if (isMultiVectorModule(vectorizer) && !canIndexMultiVectorModule(value.indexType)) next.indexType = 'hnsw'
+    onChange(next)
+  }
+
+  // Multi-vector means different things per index type (MUVERA is optional on
+  // HNSW and forced on HFresh), so it must not carry over to the new one.
+  function updateIndexType(indexType) {
+    const next = { ...value, indexType }
+    if (value.indexConfig?.multivector) {
+      const { multivector, ...indexConfig } = value.indexConfig
+      next.indexConfig = indexConfig
+    }
     onChange(next)
   }
 
@@ -90,6 +113,20 @@ export default function VectorConfigItem({
     const muvera = { ...(multivector.muvera || {}), [field]: val }
     update('indexConfig', { ...value.indexConfig, multivector: { ...multivector, muvera } })
   }
+
+  // HFresh only stores multi-vectors MUVERA-encoded, so a single toggle drives
+  // both flags: from 1.40.6 the server rejects multivector.enabled without
+  // muvera.enabled.
+  function setHfreshMultivector(enabled) {
+    const multivector = value.indexConfig?.multivector || {}
+    update('indexConfig', {
+      ...value.indexConfig,
+      multivector: { ...multivector, enabled, muvera: { ...(multivector.muvera || {}), enabled } },
+    })
+  }
+
+  const muvera = value.indexConfig?.multivector?.muvera || {}
+  const muveraLength = (Number(muvera.repetitions) || 10) * 2 ** (Number(muvera.ksim) || 4) * (Number(muvera.dprojections) || 16)
 
   // Handle property selection for vectorization
   function handlePropertyToggle(propertyName) {
@@ -370,7 +407,7 @@ export default function VectorConfigItem({
                   <select
                     id={`index-type-${index}`}
                     value={value.indexType || 'hnsw'}
-                    onChange={(e) => update('indexType', e.target.value)}
+                    onChange={(e) => updateIndexType(e.target.value)}
                   >
                     {filteredIndexTypeOptions.map((opt) => (
                       <option key={opt.value} value={opt.value} disabled={opt.disabled}>
@@ -886,12 +923,93 @@ export default function VectorConfigItem({
                       <label>Search Probe</label>
                       <input
                         type="number"
-                        value={value.indexConfig?.searchProbe ?? 64}
-                        onChange={(e) => update('indexConfig', { ...value.indexConfig, searchProbe: parseInt(e.target.value) || 64 })}
-                        placeholder="64"
+                        value={value.indexConfig?.searchProbe ?? ''}
+                        onChange={(e) => {
+                          const n = parseInt(e.target.value, 10)
+                          update('indexConfig', { ...value.indexConfig, searchProbe: n >= 1 ? n : undefined })
+                        }}
+                        placeholder="server default"
+                        min="1"
                       />
-                      <small className="hint">Number of posting lists to search during a query (default: 64)</small>
+                      <small className="hint">Number of posting lists to search during a query. Leave empty for the server default: 256 on Weaviate 1.36.20+, 1.37.10+, 1.38.2+ and 1.39+; 64 on earlier versions.</small>
                     </div>
+
+                    {supportsMultiVector(value) && (
+                    <VersionGated featureId="multiVectorHfresh">
+                      <div className="nested-section">
+                        <div className="nested-section-title">Multi-Vector (MUVERA)</div>
+                        <div className="field">
+                          <label htmlFor={`hfresh-multivector-enabled-${index}`}>
+                            <input
+                              id={`hfresh-multivector-enabled-${index}`}
+                              type="checkbox"
+                              checked={Boolean(value.indexConfig?.multivector?.enabled || value.indexConfig?.multivector?.muvera?.enabled)}
+                              onChange={(e) => setHfreshMultivector(e.target.checked)}
+                              style={{ width: 'auto', marginRight: '8px' }}
+                            />
+                            Enable Multi-Vector
+                          </label>
+                          <small className="hint">
+                            Stores several vectors per object. HFresh always MUVERA-encodes
+                            them, so MUVERA cannot be turned off here. Multi-vector
+                            vectorizers (text2multivec-*, multi2multivec-*) on HFresh need
+                            Weaviate 1.40.6+ / 1.41.0+; the server enables this for them
+                            automatically.
+                          </small>
+                        </div>
+
+                        {(value.indexConfig?.multivector?.enabled || value.indexConfig?.multivector?.muvera?.enabled) && (
+                          <>
+                            <div className="field">
+                              <label htmlFor={`hfresh-muvera-ksim-${index}`}>KSim</label>
+                              <input
+                                id={`hfresh-muvera-ksim-${index}`}
+                                type="number"
+                                step="1"
+                                min="1"
+                                max="10"
+                                value={value.indexConfig?.multivector?.muvera?.ksim ?? ''}
+                                onChange={(e) => updateMuvera('ksim', e.target.value)}
+                              />
+                              <small className="hint">Number of SimHash projections. Range: 1–10 (default: 4)</small>
+                            </div>
+                            <div className="field">
+                              <label htmlFor={`hfresh-muvera-dprojections-${index}`}>DProjections</label>
+                              <input
+                                id={`hfresh-muvera-dprojections-${index}`}
+                                type="number"
+                                step="1"
+                                min="1"
+                                max="1024"
+                                value={value.indexConfig?.multivector?.muvera?.dprojections ?? ''}
+                                onChange={(e) => updateMuvera('dprojections', e.target.value)}
+                              />
+                              <small className="hint">Dimensionality of each projection. Range: 1–1024 (default: 16)</small>
+                            </div>
+                            <div className="field">
+                              <label htmlFor={`hfresh-muvera-repetitions-${index}`}>Repetitions</label>
+                              <input
+                                id={`hfresh-muvera-repetitions-${index}`}
+                                type="number"
+                                step="1"
+                                min="1"
+                                max="256"
+                                value={value.indexConfig?.multivector?.muvera?.repetitions ?? ''}
+                                onChange={(e) => updateMuvera('repetitions', e.target.value)}
+                              />
+                              <small className="hint">Number of encoding repetitions. Range: 1–256 (default: 10)</small>
+                            </div>
+                            {muveraLength > MAX_HFRESH_MUVERA_LENGTH && (
+                              <small role="alert" style={{ color: '#dc2626', display: 'block', marginTop: '4px' }}>
+                                Repetitions × 2^KSim × DProjections is {muveraLength.toLocaleString('en-US')}, and
+                                Weaviate rejects anything above {MAX_HFRESH_MUVERA_LENGTH.toLocaleString('en-US')}.
+                              </small>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </VersionGated>
+                    )}
                   </div>
                 )}
 

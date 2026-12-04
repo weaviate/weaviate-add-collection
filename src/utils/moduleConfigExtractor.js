@@ -1,7 +1,7 @@
 /**
  * Configuration options for vectorizer, generative and reranker modules.
  *
- * IMPORTANT: these tables are a HAND-MAINTAINED MIRROR of the weaviate-client
+ * IMPORTANT: these tables are a HAND-MAINTAINED MIRROR of the Weaviate client
  * TypeScript definitions. Nothing is read from the `.d.ts` files at build or
  * runtime — the import below is deliberately commented out. When the client
  * gains a module or a field, someone has to transcribe it here by hand, so the
@@ -15,32 +15,33 @@
  * text2vec-openai / text2vec-google before sending; the server rejects the
  * helper names, so their settings live on the real modules here.
  *
- * Last transcribed against: weaviate-client 3.14.0.
+ * Last transcribed against: @weaviate/core 3.15.5. The client moved there (and
+ * to @weaviate/node) after weaviate-client 3.15.3.
  *
  * ## How to Discover Properties for Each Vectorizer Module
  *
  * To find the available configuration properties for a vectorizer module,
- * inspect the TypeScript definitions from the weaviate-client package:
+ * inspect the TypeScript definitions from the @weaviate/core package:
  *
  * ```bash
- * # Navigate to the weaviate-client package
- * cd node_modules/weaviate-client
+ * # Navigate to the @weaviate/core package
+ * cd node_modules/@weaviate/core
  * 
  * # View the vectorizer type definitions
- * cat dist/node/esm/collections/config/types/vectorizer.d.ts
+ * cat dist/src/config/types/vectorizer.d.ts
  * 
  * # Or search for a specific vectorizer (e.g., text2vec-openai)
- * grep -A 20 "text2vec-openai" dist/node/esm/collections/config/types/vectorizer.d.ts
+ * grep -A 20 "text2vec-openai" dist/src/config/types/vectorizer.d.ts
  * 
  * # For property-level module configs, check:
- * cat dist/node/esm/collections/config/types/property.d.ts
+ * cat dist/src/config/types/property.d.ts
  * ```
  * 
  * ### Example: Extracting text2vec-openai properties
  * 
  * ```bash
  * # Use jq to parse and format the TypeScript definitions
- * cat node_modules/weaviate-client/dist/node/esm/collections/config/types/vectorizer.d.ts | \
+ * cat node_modules/@weaviate/core/dist/src/config/types/vectorizer.d.ts | \
  *   grep -A 30 "interface Text2VecOpenAIConfig"
  * 
  * # Output will show interface like:
@@ -58,14 +59,14 @@
  * Use these interface definitions to populate the VECTORIZER_CONFIG_FIELDS below.
  */
 
-// Import all vectorizer config types from weaviate-client
+// Import all vectorizer config types from the client
 // These are the actual type definitions from the library
-//import weaviate from 'weaviate-client'
+//import weaviate from '@weaviate/node'
 
 /**
  * Type definitions mapping for each vectorizer module.
- * Based on weaviate-client TypeScript definitions in:
- * node_modules/weaviate-client/dist/node/esm/collections/config/types/vectorizer.d.ts
+ * Based on @weaviate/core TypeScript definitions in:
+ * node_modules/@weaviate/core/dist/src/config/types/vectorizer.d.ts
  */
 const VECTORIZER_CONFIG_FIELDS = {
   'img2vec-neural': {
@@ -148,6 +149,15 @@ const VECTORIZER_CONFIG_FIELDS = {
       { name: 'weights', type: 'object', description: 'The weights of the fields used for vectorization.' }
     ]
   },
+  'multi2vec-twelvelabs': {
+    fields: [
+      { name: 'baseURL', type: 'string', description: 'The base URL to use where API requests should go (server default: https://api.twelvelabs.io/v1.3).' },
+      { name: 'imageFields', type: 'string[]', description: 'The image fields used when vectorizing.' },
+      { name: 'model', type: 'string', description: 'The TwelveLabs model to use (server default: marengo3.0).' },
+      { name: 'textFields', type: 'string[]', description: 'The text fields used when vectorizing.' },
+      { name: 'weights', type: 'object', description: 'The weights of the fields used for vectorization.' }
+    ]
+  },
   'multi2vec-voyageai': {
     fields: [
       { name: 'baseURL', type: 'string', description: 'The base URL to use where API requests should go.' },
@@ -173,6 +183,7 @@ const VECTORIZER_CONFIG_FIELDS = {
       { name: 'service', type: 'string', required: true, description: 'The AWS service to use (bedrock, sagemaker).' },
       { name: 'endpoint', type: 'string', description: 'The endpoint URL. REQUIRED for service sagemaker.' },
       { name: 'model', type: 'string', description: 'The model to use. REQUIRED for service bedrock.' },
+      { name: 'dimensions', type: 'number', description: 'The number of dimensions for the generated embeddings. Only for service bedrock with amazon.* models. Requires Weaviate 1.36.19+, 1.37.10+ or 1.38.2+.' },
     ]
   },
   'text2vec-cohere': {
@@ -259,6 +270,7 @@ const VECTORIZER_CONFIG_FIELDS = {
     fields: [
       { name: 'apiEndpoint', type: 'string', description: 'The API endpoint to use without a leading scheme. Set to generativelanguage.googleapis.com to use the Gemini API instead of Vertex AI.' },
       { name: 'dimensions', type: 'number', description: 'The dimensionality of the vector once embedded.' },
+      { name: 'location', type: 'string', description: 'The Vertex AI region where the model runs (server default: us-central1). Must match apiEndpoint. Requires Weaviate 1.36.19+, 1.37.10+ or 1.38.2+.' },
       { name: 'model', type: 'string', description: 'The model ID to use.' },
       { name: 'modelId', type: 'string', description: 'The model ID to use (deprecated - use model instead).' },
       { name: 'projectId', type: 'string', description: 'The project ID to use.' },
@@ -318,8 +330,8 @@ const VECTORIZER_CONFIG_FIELDS = {
 /**
  * Type definitions for generative modules
  * These are used for RAG (Retrieval-Augmented Generation) capabilities
- * Based on weaviate-client TypeScript definitions in:
- * node_modules/weaviate-client/dist/node/esm/collections/config/types/generative.d.ts
+ * Based on @weaviate/core TypeScript definitions in:
+ * node_modules/@weaviate/core/dist/src/config/types/generative.d.ts
  */
 const GENERATIVE_CONFIG_FIELDS = {
   'generative-openai': {
@@ -401,6 +413,18 @@ const GENERATIVE_CONFIG_FIELDS = {
       { name: 'topP', type: 'number', description: 'Top-p sampling parameter.' }
     ]
   },
+  'generative-digitalocean': {
+    fields: [
+      { name: 'model', type: 'string', description: 'The DigitalOcean Serverless Inference model to use.' },
+      { name: 'baseURL', type: 'string', description: 'The base URL for the DigitalOcean API (server default: https://inference.do-ai.run).' },
+      { name: 'maxTokens', type: 'number', description: 'Maximum number of tokens to generate.' },
+      { name: 'temperature', type: 'number', description: 'Temperature for response generation.' },
+      { name: 'topP', type: 'number', description: 'Top-p sampling parameter.' },
+      { name: 'frequencyPenalty', type: 'number', description: 'Penalty for token frequency.' },
+      { name: 'presencePenalty', type: 'number', description: 'Penalty for token presence.' },
+      { name: 'stop', type: 'string[]', description: 'Sequences where generation stops.' }
+    ]
+  },
   'generative-friendliai': {
     fields: [
       { name: 'model', type: 'string', description: 'The FriendliAI model to use.' },
@@ -457,8 +481,8 @@ const GENERATIVE_CONFIG_FIELDS = {
 /**
  * Configuration fields for reranker modules
  * These are used for reranking search results
- * Based on weaviate-client TypeScript definitions in:
- * node_modules/weaviate-client/dist/node/esm/collections/config/types/reranker.d.ts
+ * Based on @weaviate/core TypeScript definitions in:
+ * node_modules/@weaviate/core/dist/src/config/types/reranker.d.ts
  */
 const RERANKER_CONFIG_FIELDS = {
   'reranker-cohere': {

@@ -1,4 +1,4 @@
-import weaviate from 'weaviate-client'
+import weaviate from '@weaviate/node'
 
 /**
  * Get a Weaviate client connected to localhost

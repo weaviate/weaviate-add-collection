@@ -31,6 +31,8 @@ export const VERSION_FEATURES = {
   // Multi-vector (HNSW only)
   multiVectorHnsw:             '1.29.0',  // ColBERT-style multi-vector (preview in 1.29)
   muveraEncoding:              '1.31.0',  // MUVERA encoding for multi-vector
+  multiVectorHfresh:           '1.40.0',  // MUVERA-only multi-vector on HFresh, for self-provided vectors
+  multiVectorHfreshModules:    '1.40.6',  // ... and for multi-vector modules
 
   // Property indexing
   indexRangeFilters:           '1.24.0',
@@ -68,4 +70,6 @@ export const VERSION_FEATURES = {
   vectorizerMulti2vecAws:      '1.32.6',
   vectorizerMulti2multivecWeaviate: '1.35.0',
   vectorizerDigitalocean:      ['1.35.21', '1.36.15', '1.37.5'],
+  vectorizerTwelvelabs:        ['1.37.15', '1.38.9'],
+  generativeDigitalocean:      ['1.37.15', '1.38.13', '1.39.2'],
 }

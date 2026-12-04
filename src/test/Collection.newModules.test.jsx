@@ -37,6 +37,14 @@ function vectorizerSelect(container) {
   return label.parentElement.querySelector('select')
 }
 
+// Import keeps any module key as-is, so a round-trip alone does not show that the
+// form knows about a field. These check that it is rendered.
+async function expectFormFields(user, container, names) {
+  await user.click(screen.getByRole('button', { name: /vectorizer configuration/i }))
+  const labels = Array.from(container.querySelectorAll('label')).map(l => l.textContent.replace('*', '').trim())
+  expect(labels).toEqual(expect.arrayContaining(names))
+}
+
 function optionFor(select, value) {
   return Array.from(select.options).find(o => o.value === value)
 }
@@ -358,5 +366,167 @@ describe('reranker-cohere — baseURL field round-trip (PR #398)', () => {
       baseURL: 'https://my-proxy.example.com/cohere',
       model: 'rerank-multilingual-v2.0',
     })
+  })
+})
+
+// ─── generative-digitalocean (TS client v3.15.1 PR #475, Weaviate 1.39.2) ────
+
+describe('generative-digitalocean', () => {
+  async function openGenerativeAndEnable(user) {
+    await user.click(screen.getByRole('button', { name: /generative configuration/i }))
+    await waitFor(() => screen.getByLabelText(/enable generative search/i))
+    await user.click(screen.getByLabelText(/enable generative search/i))
+    await waitFor(() => screen.getByLabelText('Generative Module'))
+  }
+
+  function doOption() {
+    return optionFor(screen.getByLabelText('Generative Module'), 'generative-digitalocean')
+  }
+
+  it('is offered and enabled when no version is set', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<Collection />)
+    await waitForRender(container)
+    await openGenerativeAndEnable(user)
+
+    expect(doOption()).toBeTruthy()
+    expect(doOption().disabled).toBe(false)
+  })
+
+  it.each([
+    ['1.37.14', '1.37.15'], ['1.37.15', null],
+    ['1.38.12', '1.38.13'], ['1.38.13', null],
+    ['1.39.1', '1.39.2'], ['1.39.2', null], ['1.40.0', null],
+  ])('on %s requires %s', async (version, required) => {
+    const user = userEvent.setup()
+    const { container } = render(<Collection weaviateVersion={version} />)
+    await waitForRender(container)
+    await openGenerativeAndEnable(user)
+
+    expect(doOption().disabled).toBe(required !== null)
+    if (required) expect(doOption().textContent).toContain(required)
+  })
+
+  it('round-trips all fields through import', async () => {
+    const user = userEvent.setup()
+    const config = {
+      model: 'nemotron-3.5-super-vl',
+      baseURL: 'https://inference.do-ai.run',
+      maxTokens: 512,
+      temperature: 0.2,
+      topP: 0.9,
+      frequencyPenalty: 0.1,
+      presencePenalty: 0.3,
+      stop: ['###'],
+    }
+    const { container } = render(
+      <Collection initialJson={{ class: 'DoGen', moduleConfig: { 'generative-digitalocean': config } }} />
+    )
+    await waitForRender(container)
+
+    expect(readJson(container).moduleConfig?.['generative-digitalocean']).toEqual(config)
+
+    await user.click(screen.getByRole('button', { name: /generative configuration/i }))
+    const labels = Array.from(container.querySelectorAll('label')).map(l => l.textContent.replace('*', '').trim())
+    expect(labels).toEqual(expect.arrayContaining(Object.keys(config)))
+  })
+})
+
+// ─── multi2vec-twelvelabs (TS client v3.15.0 PR #461, Weaviate 1.39.0) ───────
+
+describe('multi2vec-twelvelabs', () => {
+  it('is offered and enabled when no version is set', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<Collection />)
+    await waitForRender(container)
+    await openVectorConfig(user)
+
+    const opt = optionFor(vectorizerSelect(container), 'multi2vec-twelvelabs')
+    expect(opt).toBeTruthy()
+    expect(opt.disabled).toBe(false)
+  })
+
+  it.each([
+    ['1.37.14', '1.37.15'], ['1.37.15', null],
+    ['1.38.8', '1.38.9'], ['1.38.9', null], ['1.39.0', null],
+  ])('on %s requires %s', async (version, required) => {
+    const user = userEvent.setup()
+    const { container } = render(<Collection weaviateVersion={version} />)
+    await waitForRender(container)
+    await openVectorConfig(user)
+
+    const opt = optionFor(vectorizerSelect(container), 'multi2vec-twelvelabs')
+    expect(opt.disabled).toBe(required !== null)
+    if (required) expect(opt.textContent).toContain(required)
+  })
+
+  it('round-trips fields and weights through import', async () => {
+    const user = userEvent.setup()
+    const config = {
+      model: 'marengo3.0',
+      baseURL: 'https://api.twelvelabs.io/v1.3',
+      imageFields: ['poster'],
+      textFields: ['title'],
+      weights: { imageFields: [0.7], textFields: [0.3] },
+    }
+    const { container } = render(
+      <Collection initialJson={{
+        class: 'Clip',
+        properties: [
+          { name: 'title', dataType: ['text'] },
+          { name: 'poster', dataType: ['blob'] },
+        ],
+        vectorConfig: {
+          default: { vectorizer: { 'multi2vec-twelvelabs': config }, vectorIndexType: 'hnsw' },
+        },
+      }} />
+    )
+    await waitForRender(container)
+
+    expect(readJson(container).vectorConfig.default.vectorizer['multi2vec-twelvelabs']).toEqual(config)
+    await expectFormFields(user, container, ['model', 'baseURL', 'imageFields', 'textFields', 'weights'])
+  })
+})
+
+// ─── text2vec-aws dimensions (TS client v3.15.0 PR #448) ─────────────────────
+
+describe('text2vec-aws — dimensions round-trip', () => {
+  it('preserves dimensions alongside the bedrock settings', async () => {
+    const user = userEvent.setup()
+    const config = { region: 'us-east-1', service: 'bedrock', model: 'amazon.titan-embed-text-v2:0', dimensions: 512 }
+    const { container } = render(
+      <Collection initialJson={{
+        class: 'AwsDims',
+        vectorConfig: { default: { vectorizer: { 'text2vec-aws': config }, vectorIndexType: 'hnsw' } },
+      }} />
+    )
+    await waitForRender(container)
+
+    expect(readJson(container).vectorConfig.default.vectorizer['text2vec-aws']).toEqual(config)
+    await expectFormFields(user, container, ['dimensions'])
+  })
+})
+
+// ─── text2vec-google location (TS client v3.15.0 PR #447) ────────────────────
+
+describe('text2vec-google — location round-trip', () => {
+  it('preserves location alongside the Vertex settings', async () => {
+    const user = userEvent.setup()
+    const config = {
+      projectId: 'my-project',
+      apiEndpoint: 'europe-west4-aiplatform.googleapis.com',
+      location: 'europe-west4',
+      model: 'text-embedding-005',
+    }
+    const { container } = render(
+      <Collection initialJson={{
+        class: 'GoogleLoc',
+        vectorConfig: { default: { vectorizer: { 'text2vec-google': config }, vectorIndexType: 'hnsw' } },
+      }} />
+    )
+    await waitForRender(container)
+
+    expect(readJson(container).vectorConfig.default.vectorizer['text2vec-google']).toEqual(config)
+    await expectFormFields(user, container, ['location'])
   })
 })
