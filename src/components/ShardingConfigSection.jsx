@@ -1,24 +1,17 @@
 import React from 'react';
 import { DEFAULT_SHARDING_CONFIG } from '../constants/shardingDefaults';
 
-const ShardingConfigSection = ({ config = DEFAULT_SHARDING_CONFIG, setConfig, replicationFactor = null }) => {
+const ShardingConfigSection = ({ config = DEFAULT_SHARDING_CONFIG, setConfig, multiTenancyEnabled = false }) => {
   const update = (field, value) => {
     setConfig({ ...config, [field]: value });
   };
 
-  // The client documents sharding and replication as mutually exclusive, but
-  // Collection.jsx emits each from its own effect and auto-sets the
-  // replication factor from nodesNumber, so they can end up in the same
-  // schema. Coordinating the two effects would fight the one-effect-per-key
-  // design, so this warns instead of blocking -- the server has the final say.
-  const conflictsWithReplication = replicationFactor !== null && replicationFactor >= 2;
-
   return (
     <div>
-      {conflictsWithReplication && (
+      {multiTenancyEnabled && (
         <small className="hint" style={{ display: 'block', marginBottom: '12px', color: '#b45309' }}>
-          A replication factor of {replicationFactor} is also set. Weaviate treats sharding and
-          replication as mutually exclusive — set only one of them.
+          Multi-tenancy is enabled, so these settings are left out of the schema: Weaviate creates
+          one shard per tenant and rejects a sharding config.
         </small>
       )}
 
@@ -30,9 +23,9 @@ const ShardingConfigSection = ({ config = DEFAULT_SHARDING_CONFIG, setConfig, re
           min="1"
           value={config.desiredCount}
           onChange={e => update('desiredCount', e.target.value)}
-          placeholder="1"
+          placeholder="server default"
         />
-        <small className="hint">Number of physical shards for this collection (default: 1).</small>
+        <small className="hint">Number of physical shards for this collection (default: one per node).</small>
       </div>
 
       <div className="field">
@@ -47,21 +40,6 @@ const ShardingConfigSection = ({ config = DEFAULT_SHARDING_CONFIG, setConfig, re
         />
         <small className="hint">
           Virtual shards per physical shard. Higher values smooth out rebalancing (default: 128).
-        </small>
-      </div>
-
-      <div className="field">
-        <label>Desired Virtual Count:</label>
-        <input
-          type="number"
-          step="1"
-          min="1"
-          value={config.desiredVirtualCount}
-          onChange={e => update('desiredVirtualCount', e.target.value)}
-          placeholder="128"
-        />
-        <small className="hint">
-          Total virtual shards. Normally left unset — it follows desiredCount × virtualPerPhysical.
         </small>
       </div>
     </div>

@@ -17,15 +17,13 @@ export const DEFAULT_INVERTED_INDEX_CONFIG = {
   index_timestamps: false,
   index_property_length: false,
   index_null_state: false,
-  // Tri-state: null means "leave it to the server". A plain boolean cannot
-  // express that, and the server default is version-dependent -- false before
-  // 1.30, true for collections created after -- so there is no single correct
-  // value to default to. Only an explicit true/false is emitted.
+  // null leaves it to the server, true pins it on. There is no false: the
+  // server overrides it with its own default, so opting out is not possible.
   using_block_max_wand: null,
   stopwords_preset: 'en',
   stopwords_additions: [],
   stopwords_removals: [],
-  // User-defined stopword presets (Weaviate >= 1.37.2), held as an ordered list
+  // User-defined stopword presets (Weaviate >= 1.37.0), held as an ordered list
   // of { name, words } rows rather than the wire format's { [name]: words }
   // object. An object cannot represent a half-typed row -- there is no valid
   // empty key, and renaming a preset would lose its position and its words.

@@ -1,5 +1,5 @@
 import React, { createContext, useContext } from 'react'
-import { parseVersion, isVersionAtLeast } from '../utils/versionUtils'
+import { parseVersion, missingVersion } from '../utils/versionUtils'
 import { VERSION_FEATURES } from '../constants/versionFeatures'
 import DOC_LINKS from '../constants/docLinks.json'
 
@@ -32,20 +32,19 @@ export function VersionProvider({ weaviateVersion, children }) {
  */
 export function useVersionFeature(featureId) {
   const { weaviateVersion } = useContext(VersionContext)
-  const minVersion = VERSION_FEATURES[featureId]
+  const spec = VERSION_FEATURES[featureId]
+  const firstVersion = spec ? [].concat(spec)[0] : null
 
-  if (!minVersion || !weaviateVersion) {
-    return { available: true, minVersion: minVersion || null, tooltip: '' }
+  if (!spec || !weaviateVersion) {
+    return { available: true, minVersion: firstVersion, tooltip: '' }
   }
 
-  const actual = parseVersion(weaviateVersion)
-  const required = parseVersion(minVersion)
-  const available = isVersionAtLeast(actual, required)
+  const missing = missingVersion(parseVersion(weaviateVersion), spec)
 
   return {
-    available,
-    minVersion,
-    tooltip: available ? '' : `Requires Weaviate \u2265 ${minVersion}`,
+    available: !missing,
+    minVersion: missing || firstVersion,
+    tooltip: missing ? `Requires Weaviate \u2265 ${missing}` : '',
   }
 }
 
@@ -69,13 +68,13 @@ export function useVersionFilteredOptions(options) {
 
   return options.map(opt => {
     if (!opt.featureId) return opt
-    const minVersion = VERSION_FEATURES[opt.featureId]
-    if (!minVersion) return opt
-    if (isVersionAtLeast(actual, parseVersion(minVersion))) return opt
+    const spec = VERSION_FEATURES[opt.featureId]
+    const missing = spec && missingVersion(actual, spec)
+    if (!missing) return opt
     return {
       ...opt,
       disabled: true,
-      helpText: `Requires Weaviate \u2265 ${minVersion}`,
+      helpText: `Requires Weaviate \u2265 ${missing}`,
     }
   })
 }

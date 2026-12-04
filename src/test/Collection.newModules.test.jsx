@@ -41,7 +41,7 @@ function optionFor(select, value) {
   return Array.from(select.options).find(o => o.value === value)
 }
 
-// ─── text2vec-digitalocean (TS client v3.13.1, Weaviate 1.38.0) ──────────────
+// ─── text2vec-digitalocean (TS client v3.13.1, Weaviate 1.35.21+) ──────────────
 
 describe('text2vec-digitalocean', () => {
   it('is offered in the vectorizer dropdown', async () => {
@@ -62,26 +62,21 @@ describe('text2vec-digitalocean', () => {
     expect(optionFor(vectorizerSelect(container), 'text2vec-digitalocean').disabled).toBe(false)
   })
 
-  it('is enabled for Weaviate >= 1.38.0', async () => {
+  // Backported, so availability depends on the patch within each minor line.
+  it.each([
+    ['1.35.20', '1.35.21'], ['1.35.21', null],
+    ['1.36.14', '1.36.15'], ['1.36.15', null],
+    ['1.37.4', '1.37.5'], ['1.37.5', null],
+    ['1.34.9', '1.35.21'], ['1.38.0', null],
+  ])('on %s requires %s', async (version, required) => {
     const user = userEvent.setup()
-    const { container } = render(<Collection weaviateVersion="1.38.0" />)
-    await waitForRender(container)
-    await openVectorConfig(user)
-
-    expect(optionFor(vectorizerSelect(container), 'text2vec-digitalocean').disabled).toBe(false)
-  })
-
-  // The module did not ship until 1.38.0 -- a 1.37.x server has no such module,
-  // so offering it there would produce a schema the server rejects.
-  it('is disabled with help text one patch below the minimum', async () => {
-    const user = userEvent.setup()
-    const { container } = render(<Collection weaviateVersion="1.37.9" />)
+    const { container } = render(<Collection weaviateVersion={version} />)
     await waitForRender(container)
     await openVectorConfig(user)
 
     const opt = optionFor(vectorizerSelect(container), 'text2vec-digitalocean')
-    expect(opt.disabled).toBe(true)
-    expect(opt.textContent).toContain('1.38.0')
+    expect(opt.disabled).toBe(required !== null)
+    if (required) expect(opt.textContent).toContain(required)
   })
 
   it('round-trips model and baseURL through import', async () => {

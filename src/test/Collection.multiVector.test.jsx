@@ -220,3 +220,56 @@ describe('Collection — multivector version gating', () => {
     expect(tooltipFor('MUVERA Encoding')).toBeNull()
   })
 })
+
+describe('Collection — multivector needs a compatible vectorizer', () => {
+  const withVectorizer = (vectorizer) => {
+    const json = hnswWith({ multivector: { enabled: true } })
+    json.vectorConfig.default.vectorizer = { [vectorizer]: {} }
+    return json
+  }
+
+  it.each([['text2vec-openai', false], ['text2multivec-jinaai', true], ['none', true]])(
+    '%s: offered and emitted = %s', async (vectorizer, supported) => {
+      const user = userEvent.setup()
+      const { container } = render(<Collection initialJson={withVectorizer(vectorizer)} />)
+      await waitForRender(container)
+
+      expect('multivector' in (indexConfigOf(container) || {})).toBe(supported)
+
+      await user.click(screen.getByRole('button', { name: /vectorizer configuration/i }))
+      await user.click(screen.getByRole('button', { name: /^index configuration$/i }))
+      expect(screen.queryByLabelText(/enable multi-vector/i) !== null).toBe(supported)
+    }
+  )
+
+  it('moves a flat index to HNSW when a multi-vector module is picked', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<Collection />)
+    await waitForRender(container)
+    await user.click(screen.getByRole('button', { name: /vectorizer configuration/i }))
+    await user.click(screen.getByRole('button', { name: /add vector config/i }))
+    await user.click(screen.getByRole('button', { name: /^index configuration$/i }))
+    await user.selectOptions(screen.getByLabelText('Index Type'), 'flat')
+    await user.click(screen.getByRole('button', { name: /^vectorizer module$/i }))
+    await user.selectOptions(
+      screen.getByRole('option', { name: /Multi-Vector \(ColBERT\)/ }).closest('select'), 'text2multivec-jinaai'
+    )
+
+    await waitFor(() => {
+      expect(readJson(container).vectorConfig.default.vectorIndexType).toBe('hnsw')
+    })
+    await user.click(screen.getByRole('button', { name: /^index configuration$/i }))
+    expect(screen.getByRole('option', { name: /^Flat/ }).disabled).toBe(true)
+  })
+
+  it('drops out-of-range MUVERA values', async () => {
+    const { container } = render(
+      <Collection initialJson={hnswWith({
+        multivector: { enabled: true, muvera: { enabled: true, ksim: 11, dprojections: 0, repetitions: -1 } },
+      })} />
+    )
+    await waitForRender(container)
+
+    expect(indexConfigOf(container).multivector.muvera).toEqual({ enabled: true })
+  })
+})

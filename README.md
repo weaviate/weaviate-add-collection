@@ -153,7 +153,9 @@ All version gates are centralised in [`src/constants/versionFeatures.js`](src/co
 // src/constants/versionFeatures.js
 export const VERSION_FEATURES = {
   dynamicIndexType: '1.25.0',
-  textAnalyzer:     '1.37.2',
+  textAnalyzer:     '1.37.0',
+  // Backported: first release on each minor line
+  vectorizerDigitalocean: ['1.35.21', '1.36.15', '1.37.5'],
   // ...
 }
 ```
@@ -222,12 +224,13 @@ The following fields are shown conditionally based on the selected data type:
 
 #### **Text Analyzer**
 - **Visible only for:** `text` data type
-- **Requires:** Weaviate 1.37.2+
+- **Requires:** Weaviate 1.37.0+, an inverted index on the property, and a
+  tokenization other than `gse`, `gse_ch`, `kagome_ja` or `kagome_kr`
 - **Purpose:** Per-property accent folding and stopword selection
 - **Fields:**
   - **ASCII Fold** — folds accents to base characters, so "école" matches
     "ecole". Immutable after the property is created.
-  - **ASCII Fold Ignore** — characters to leave unfolded. Editable later, but
+  - **ASCII Fold Ignore** — single characters to leave unfolded. Editable later, but
     only affects data indexed after the change.
   - **Stopword Preset** — overrides the collection-level stopwords for this
     property. Offers the built-in `en` and `none` plus any preset defined under
@@ -536,11 +539,6 @@ The vector configurations are output in the `vectorConfig` object with module-sp
       ]
     }
   },
-  "multiTenancyConfig": {
-    "enabled": true,
-    "autoTenantCreation": true,
-    "autoTenantActivation": true
-  },
   "objectTtlConfig": {
     "enabled": true,
     "deleteOn": "creationTime",
@@ -554,26 +552,22 @@ The vector configurations are output in the `vectorConfig` object with module-sp
   },
   "shardingConfig": {
     "desiredCount": 2,
-    "virtualPerPhysical": 128,
-    "desiredVirtualCount": 256
+    "virtualPerPhysical": 128
   }
 }
 ```
 
 ## Sharding Configuration
 
-Exposes the three create-time `shardingConfig` fields: `desiredCount`,
-`virtualPerPhysical` and `desiredVirtualCount`.
+Exposes the two `shardingConfig` fields that take effect at create time:
+`desiredCount` and `virtualPerPhysical`. Everything else is computed by the
+server.
 
-A schema read back from a running Weaviate also carries `actualCount`,
-`actualVirtualCount`, `key`, `strategy` and `function`. Those are accepted on
-import so a round-tripped schema is not silently altered, but they are never
-emitted — they are outputs, not settings.
+A `shardingConfig` read back from a running Weaviate (recognisable by its
+`actualCount`) is not imported, because its counts describe the source cluster.
 
-Weaviate treats sharding and replication as mutually exclusive. This component
-emits each from its own effect and auto-sets the replication factor from
-`nodesNumber`, so both can end up in one schema; the section shows a warning
-rather than blocking, and the server has the final say.
+Weaviate rejects a schema that has both `shardingConfig` and multi-tenancy, so
+the sharding settings are left out while multi-tenancy is enabled.
 
 ## Architecture
 

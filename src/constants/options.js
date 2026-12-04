@@ -101,19 +101,23 @@ export const allAvailableModules = {
   },
   'multi2multivec-jinaai': {
     documentationHref: 'https://docs.weaviate.io/weaviate/model-providers/jinaai/embeddings-colbert',
-    name: 'JinaAI Multimodal Multi-Vector Module'
+    name: 'JinaAI Multimodal Multi-Vector Module',
+    featureId: 'vectorizerMulti2multivecJinaai'
   },
   'multi2multivec-weaviate': {
     documentationHref: 'https://docs.weaviate.io/weaviate/model-providers/weaviate/embeddings-multimodal',
-    name: 'Weaviate Multimodal Multi-Vector Module'
+    name: 'Weaviate Multimodal Multi-Vector Module',
+    featureId: 'vectorizerMulti2multivecWeaviate'
   },
   'multi2vec-aws': {
     documentationHref: 'https://docs.weaviate.io/weaviate/model-providers/aws/embeddings',
-    name: 'AWS Multimodal Module'
+    name: 'AWS Multimodal Module',
+    featureId: 'vectorizerMulti2vecAws'
   },
   'multi2vec-bind': {
     documentationHref: 'https://docs.weaviate.io/weaviate/model-providers/imagebind/embeddings-multimodal',
-    name: 'ImageBind Multimodal Module'
+    name: 'ImageBind Multimodal Module',
+    featureId: 'vectorizerBind'
   },
   'multi2vec-clip': {
     documentationHref: 'https://docs.weaviate.io/weaviate/model-providers/transformers/embeddings-multimodal',
@@ -127,21 +131,20 @@ export const allAvailableModules = {
     documentationHref: 'https://cloud.google.com/vertex-ai/generative-ai/docs/embeddings/get-multimodal-embeddings',
     name: 'Google Multimodal Module'
   },
-  'multi2vec-google-gemini': {
-    documentationHref: 'https://docs.weaviate.io/weaviate/model-providers/google/embeddings-multimodal',
-    name: 'Google Gemini Multimodal Module'
-  },
   'multi2vec-jinaai': {
     documentationHref: 'https://docs.weaviate.io/weaviate/model-providers/jinaai/embeddings-multimodal',
-    name: 'JinaAI Multimodal Module'
+    name: 'JinaAI Multimodal Module',
+    featureId: 'vectorizerMulti2vecJinaai'
   },
   'multi2vec-nvidia': {
     documentationHref: 'https://docs.weaviate.io/weaviate/model-providers/nvidia/embeddings-multimodal',
-    name: 'NVIDIA Multimodal Module'
+    name: 'NVIDIA Multimodal Module',
+    featureId: 'vectorizerNvidia'
   },
   'multi2vec-voyageai': {
     documentationHref: 'https://docs.voyageai.com/docs/multimodal-embeddings',
-    name: 'VoyageAI Multimodal Module'
+    name: 'VoyageAI Multimodal Module',
+    featureId: 'vectorizerMulti2vecVoyageai'
   },
   'qna-openai': {
     documentationHref: 'https://platform.openai.com/docs/api-reference/completions',
@@ -177,15 +180,12 @@ export const allAvailableModules = {
   },
   'text2multivec-jinaai': {
     documentationHref: 'https://docs.weaviate.io/weaviate/model-providers/jinaai/embeddings-colbert',
-    name: 'JinaAI Multi-Vector (ColBERT) Module'
+    name: 'JinaAI Multi-Vector (ColBERT) Module',
+    featureId: 'vectorizerText2multivecJinaai'
   },
   'text2vec-aws': {
     documentationHref: 'https://docs.aws.amazon.com/bedrock/latest/userguide/titan-embedding-models.html',
     name: 'AWS Module'
-  },
-  'text2vec-azure-openai': {
-    documentationHref: 'https://docs.weaviate.io/weaviate/model-providers/openai-azure/embeddings',
-    name: 'Azure OpenAI Module'
   },
   'text2vec-cohere': {
     documentationHref: 'https://docs.cohere.ai/embedding-wiki/',
@@ -202,23 +202,17 @@ export const allAvailableModules = {
   },
   'text2vec-databricks': {
     documentationHref: 'https://docs.weaviate.io/weaviate/model-providers/databricks/embeddings',
-    name: 'Databricks Module'
+    name: 'Databricks Module',
+    featureId: 'vectorizerDatabricks'
   },
   'text2vec-google': {
     documentationHref: 'https://cloud.google.com/vertex-ai/docs/generative-ai/embeddings/get-text-embeddings',
     name: 'Google Module'
   },
-  'text2vec-google-ai-studio': {
-    documentationHref: 'https://docs.weaviate.io/weaviate/model-providers/google/embeddings',
-    name: 'Google AI Studio Module (deprecated — use Google Gemini)'
-  },
-  'text2vec-google-gemini': {
-    documentationHref: 'https://docs.weaviate.io/weaviate/model-providers/google/embeddings',
-    name: 'Google Gemini Module'
-  },
   'text2vec-gpt4all': {
     documentationHref: 'https://docs.weaviate.io/weaviate/model-providers/gpt4all/embeddings',
-    name: 'GPT4All Module'
+    name: 'GPT4All Module',
+    featureId: 'vectorizerGpt4all'
   },
   'text2vec-huggingface': {
     documentationHref: 'https://huggingface.co/docs/api-inference/detailed_parameters#feature-extraction-task',
@@ -234,15 +228,18 @@ export const allAvailableModules = {
   },
   'text2vec-model2vec': {
     documentationHref: 'https://docs.weaviate.io/weaviate/model-providers/model2vec/embeddings',
-    name: 'Model2Vec Module'
+    name: 'Model2Vec Module',
+    featureId: 'vectorizerModel2vec'
   },
   // No docs.weaviate.io page exists for this module yet, so no documentationHref.
   'text2vec-morph': {
-    name: 'Morph Module'
+    name: 'Morph Module',
+    featureId: 'vectorizerMorph'
   },
   'text2vec-nvidia': {
     documentationHref: 'https://docs.weaviate.io/weaviate/model-providers/nvidia/embeddings',
-    name: 'NVIDIA Module'
+    name: 'NVIDIA Module',
+    featureId: 'vectorizerNvidia'
   },
   'text2vec-ollama': {
     documentationHref: 'https://github.com/ollama/ollama/blob/main/docs/api.md#generate-embeddings',

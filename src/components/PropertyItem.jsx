@@ -5,7 +5,7 @@ import { validatePropertyName, sanitizePropertyName } from '../utils/propertyNam
 import NestedPropertySection from './NestedPropertySection'
 import TagInput from './TagInput'
 import { VersionGated, useVersionFilteredOptions } from '../context/VersionContext'
-import { createDefaultTextAnalyzer, BUILTIN_STOPWORD_PRESETS } from '../constants/tokenizationDefaults'
+import { createDefaultTextAnalyzer, BUILTIN_STOPWORD_PRESETS, isSingleCharacter, supportsTextAnalyzer } from '../constants/tokenizationDefaults'
 
 export default function PropertyItem({ value, onChange, onDelete, index, isNested = false, depth = 0, stopwordPresetNames = [] }) {
   const filteredTokenizationOptions = useVersionFilteredOptions(tokenizationOptions)
@@ -74,6 +74,11 @@ export default function PropertyItem({ value, onChange, onDelete, index, isNeste
 
     onChange(newValue)
   }
+
+  const selectedPreset = value.textAnalyzer?.stopwordPreset || ''
+  const isUndefinedPreset = selectedPreset !== ''
+    && !BUILTIN_STOPWORD_PRESETS.includes(selectedPreset)
+    && !stopwordPresetNames.includes(selectedPreset)
 
   function updateNestedProperties(nestedProps) {
     update('nestedProperties', nestedProps)
@@ -204,6 +209,15 @@ export default function PropertyItem({ value, onChange, onDelete, index, isNeste
                 )}
               </div>
 
+              {!supportsTextAnalyzer(value) && (
+                <small className="hint">
+                  Not available for this property: the text analyzer needs an inverted index
+                  (indexFilterable or indexSearchable) and does not support GSE or Kagome
+                  tokenization. Any settings here are left out of the schema.
+                </small>
+              )}
+
+              {supportsTextAnalyzer(value) && (
               <div className="field">
                 <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
                   <input
@@ -219,14 +233,16 @@ export default function PropertyItem({ value, onChange, onDelete, index, isNeste
                   Cannot be changed after the property is created.
                 </small>
               </div>
+              )}
 
-              {value.textAnalyzer?.asciiFold && (
+              {supportsTextAnalyzer(value) && value.textAnalyzer?.asciiFold && (
                 <div className="field">
                   <TagInput
                     tags={value.textAnalyzer?.asciiFoldIgnore || []}
                     setTags={(tags) => updateTextAnalyzer('asciiFoldIgnore', tags)}
                     label="ASCII Fold Ignore"
                     placeholder="Add character"
+                    validate={(tag) => (isSingleCharacter(tag) ? null : 'Enter a single character.')}
                   />
                   <small className="hint">
                     Characters to leave unfolded. Editable later, but changes only affect data
@@ -236,7 +252,7 @@ export default function PropertyItem({ value, onChange, onDelete, index, isNeste
               )}
 
               {/* The server only honours stopwordPreset for 'word' tokenization. */}
-              {(value.tokenization || 'word') === 'word' && (
+              {supportsTextAnalyzer(value) && (value.tokenization || 'word') === 'word' && (
                 <div className="field">
                   <label>Stopword Preset</label>
                   <select
@@ -252,7 +268,18 @@ export default function PropertyItem({ value, onChange, onDelete, index, isNeste
                       .map((preset) => (
                         <option key={preset} value={preset}>{preset}</option>
                       ))}
+                    {/* Renamed, deleted or emptied after being picked: keep it visible,
+                        since the schema still references it and the server rejects that. */}
+                    {isUndefinedPreset && (
+                      <option value={selectedPreset}>{selectedPreset} — not defined</option>
+                    )}
                   </select>
+                  {isUndefinedPreset && (
+                    <small style={{ color: '#dc2626', display: 'block', marginTop: '4px' }}>
+                      No stopword preset named “{selectedPreset}” is defined, so Weaviate will reject
+                      this schema.
+                    </small>
+                  )}
                   <small className="hint">
                     Overrides the collection-level stopwords for this property. Define your own
                     presets under Inverted Index Configuration.

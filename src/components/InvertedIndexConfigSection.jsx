@@ -51,22 +51,15 @@ const InvertedIndexConfigSection = ({ config = DEFAULT_INVERTED_INDEX_CONFIG, se
         <div className="field">
           <label>Using BlockMax WAND:</label>
           <select
-            value={config.using_block_max_wand === null || config.using_block_max_wand === undefined
-              ? ''
-              : String(config.using_block_max_wand)}
-            onChange={e => update(
-              'using_block_max_wand',
-              e.target.value === '' ? null : e.target.value === 'true'
-            )}
+            value={config.using_block_max_wand ? 'true' : ''}
+            onChange={e => update('using_block_max_wand', e.target.value === 'true' ? true : null)}
           >
             <option value="">Server default</option>
             <option value="true">true</option>
-            <option value="false">false</option>
           </select>
           <small className="hint">
-            BlockMax WAND speeds up BM25 and hybrid queries. Leave on “Server default” unless you
-            need to pin it: Weaviate enables it automatically for collections created on 1.30 and
-            later, so the effective default depends on the server version.
+            BlockMax WAND speeds up BM25 and hybrid queries. Weaviate enables it automatically for
+            collections created on 1.30 and later, and it cannot be turned off per collection.
           </small>
         </div>
       </VersionGated>

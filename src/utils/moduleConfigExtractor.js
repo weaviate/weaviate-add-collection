@@ -10,6 +10,11 @@
  * which catches one half of that drift; the other half (client gains a module
  * neither file knows about) still needs a manual audit on each client bump.
  *
+ * Keys must be real server module names. The client also exposes helpers such
+ * as text2vec-azure-openai and text2vec-google-gemini, which it rewrites to
+ * text2vec-openai / text2vec-google before sending; the server rejects the
+ * helper names, so their settings live on the real modules here.
+ *
  * Last transcribed against: weaviate-client 3.14.0.
  *
  * ## How to Discover Properties for Each Vectorizer Module
@@ -121,21 +126,9 @@ const VECTORIZER_CONFIG_FIELDS = {
   },
   'multi2vec-google': {
     fields: [
-      { name: 'projectId', type: 'string', required: true, description: 'The project ID of the model in GCP.' },
-      { name: 'location', type: 'string', required: true, description: 'The location where the model runs.' },
-      { name: 'imageFields', type: 'string[]', description: 'The image fields used when vectorizing.' },
-      { name: 'textFields', type: 'string[]', description: 'The text fields used when vectorizing.' },
-      { name: 'videoFields', type: 'string[]', description: 'The video fields used when vectorizing.' },
-      { name: 'videoIntervalSeconds', type: 'number', description: 'Length of a video interval in seconds.' },
-      { name: 'model', type: 'string', description: 'The model ID in use.' },
-      { name: 'dimensions', type: 'number', description: 'The dimensionality of the vector once embedded.' },
-      { name: 'weights', type: 'object', description: 'The weights of the fields used for vectorization.' }
-    ]
-  },
-  // Same shape as multi2vec-google minus location/projectId/apiEndpoint: the
-  // Gemini API is keyed rather than tied to a GCP project and region.
-  'multi2vec-google-gemini': {
-    fields: [
+      { name: 'apiEndpoint', type: 'string', description: 'The API endpoint to use without a leading scheme. Set to generativelanguage.googleapis.com to use the Gemini API instead of Vertex AI.' },
+      { name: 'projectId', type: 'string', description: 'The project ID of the model in GCP. REQUIRED for Vertex AI.' },
+      { name: 'location', type: 'string', description: 'The location where the model runs. REQUIRED for Vertex AI.' },
       { name: 'imageFields', type: 'string[]', description: 'The image fields used when vectorizing.' },
       { name: 'textFields', type: 'string[]', description: 'The text fields used when vectorizing.' },
       { name: 'videoFields', type: 'string[]', description: 'The video fields used when vectorizing.' },
@@ -180,13 +173,6 @@ const VECTORIZER_CONFIG_FIELDS = {
       { name: 'service', type: 'string', required: true, description: 'The AWS service to use (bedrock, sagemaker).' },
       { name: 'endpoint', type: 'string', description: 'The endpoint URL. REQUIRED for service sagemaker.' },
       { name: 'model', type: 'string', description: 'The model to use. REQUIRED for service bedrock.' },
-    ]
-  },
-  'text2vec-azure-openai': {
-    fields: [
-      { name: 'resourceName', type: 'string', required: true, description: 'The Azure resource name.' },
-      { name: 'deploymentId', type: 'string', required: true, description: 'The deployment ID.' },
-      { name: 'baseURL', type: 'string', description: 'The base URL to use where API requests should go.' },
     ]
   },
   'text2vec-cohere': {
@@ -265,30 +251,18 @@ const VECTORIZER_CONFIG_FIELDS = {
       { name: 'model', type: 'string', description: 'The model to use (e.g., text-embedding-3-small).' },
       { name: 'modelVersion', type: 'string', description: 'The model version to use.' },
       { name: 'type', type: 'string', description: 'The type of model to use (text, code).' },
+      { name: 'resourceName', type: 'string', description: 'The Azure resource name. Azure OpenAI only; requires deploymentId.' },
+      { name: 'deploymentId', type: 'string', description: 'The Azure deployment ID. Azure OpenAI only; requires resourceName.' },
     ]
   },
   'text2vec-google': {
     fields: [
-      { name: 'apiEndpoint', type: 'string', description: 'The API endpoint to use without a leading scheme.' },
+      { name: 'apiEndpoint', type: 'string', description: 'The API endpoint to use without a leading scheme. Set to generativelanguage.googleapis.com to use the Gemini API instead of Vertex AI.' },
       { name: 'dimensions', type: 'number', description: 'The dimensionality of the vector once embedded.' },
       { name: 'model', type: 'string', description: 'The model ID to use.' },
       { name: 'modelId', type: 'string', description: 'The model ID to use (deprecated - use model instead).' },
       { name: 'projectId', type: 'string', description: 'The project ID to use.' },
       { name: 'titleProperty', type: 'string', description: 'The Weaviate property name to use as the title.' },
-    ]
-  },
-  // Deprecated in the client in favour of text2vec-google-gemini, which has an
-  // identical shape. Kept so existing schemas still round-trip.
-  'text2vec-google-ai-studio': {
-    fields: [
-      { name: 'model', type: 'string', description: 'The model ID to use.' },
-      { name: 'titleProperty', type: 'string', description: 'The Weaviate property name to use as the title.' }
-    ]
-  },
-  'text2vec-google-gemini': {
-    fields: [
-      { name: 'model', type: 'string', description: 'The model ID to use.' },
-      { name: 'titleProperty', type: 'string', description: 'The Weaviate property name to use as the title.' }
     ]
   },
   'text2vec-transformers': {
