@@ -84,7 +84,7 @@ describe('Collection — gse_ch tokenization option', () => {
   })
 })
 
-// ─── Per-property textAnalyzer (Weaviate >= 1.37.2) ───────────────────────────
+// ─── Per-property textAnalyzer (Weaviate >= 1.37.0) ───────────────────────────
 
 function asciiFoldCheckbox() {
   return screen.getByText('ASCII Fold').parentElement.querySelector('input[type="checkbox"]')
@@ -268,23 +268,23 @@ describe('Collection — textAnalyzer version gating', () => {
     return node.closest('[data-version-tooltip]')
   }
 
-  it('is greyed out with the minimum version one patch below 1.37.2', async () => {
-    const { container } = render(<Collection initialJson={withTextProperty} weaviateVersion="1.37.1" />)
+  it('is greyed out with the minimum version one minor below 1.37.0', async () => {
+    const { container } = render(<Collection initialJson={withTextProperty} weaviateVersion="1.36.24" />)
     await waitForRender(container)
 
     const wrapper = tooltipWrapperFor(container, 'ASCII Fold')
     expect(wrapper).toBeTruthy()
-    expect(wrapper.getAttribute('data-version-tooltip')).toContain('1.37.2')
+    expect(wrapper.getAttribute('data-version-tooltip')).toContain('1.37.0')
   })
 
-  it('is active at exactly 1.37.2', async () => {
-    const { container } = render(<Collection initialJson={withTextProperty} weaviateVersion="1.37.2" />)
+  it('is active at exactly 1.37.0', async () => {
+    const { container } = render(<Collection initialJson={withTextProperty} weaviateVersion="1.37.0" />)
     await waitForRender(container)
 
     expect(tooltipWrapperFor(container, 'ASCII Fold')).toBeNull()
   })
 
-  it('is active above 1.37.2', async () => {
+  it('is active above 1.37.0', async () => {
     const { container } = render(<Collection initialJson={withTextProperty} weaviateVersion="1.38.0" />)
     await waitForRender(container)
 
@@ -299,7 +299,7 @@ describe('Collection — textAnalyzer version gating', () => {
   })
 })
 
-// ─── Collection-level stopwordPresets (Weaviate >= 1.37.2) ────────────────────
+// ─── Collection-level stopwordPresets (Weaviate >= 1.37.0) ────────────────────
 
 async function openInvertedIndex(user) {
   await user.click(screen.getByRole('button', { name: /inverted index configuration/i }))
@@ -553,5 +553,60 @@ describe('Collection — gse_ch round-trip', () => {
     await waitFor(() => {
       expect(readJson(container).properties[0].tokenization).toBe('gse_ch')
     })
+  })
+})
+
+// ─── Cases the server rejects ─────────────────────────────────────────────────
+
+describe('Collection — textAnalyzer the server would reject', () => {
+  const withAnalyzer = (extra) => ({
+    class: 'Article',
+    properties: [{ name: 'title', dataType: ['text'], textAnalyzer: { asciiFold: true }, ...extra }],
+  })
+
+  it.each(['gse', 'gse_ch', 'kagome_ja', 'kagome_kr'])('is dropped and hidden for %s', async (tokenization) => {
+    const { container } = render(<Collection initialJson={withAnalyzer({ tokenization })} />)
+    await waitForRender(container)
+
+    expect(readJson(container).properties[0]).not.toHaveProperty('textAnalyzer')
+    expect(screen.queryByText('ASCII Fold')).toBeNull()
+  })
+
+  it('is dropped without an inverted index, and kept with either one', async () => {
+    const { container, unmount } = render(
+      <Collection initialJson={withAnalyzer({ indexSearchable: false, indexFilterable: false })} />
+    )
+    await waitForRender(container)
+    expect(readJson(container).properties[0]).not.toHaveProperty('textAnalyzer')
+    unmount()
+
+    const second = render(<Collection initialJson={withAnalyzer({ indexSearchable: false })} />)
+    await waitForRender(second.container)
+    expect(readJson(second.container).properties[0].textAnalyzer).toEqual({ asciiFold: true })
+  })
+
+  it('refuses multi-character asciiFoldIgnore entries', async () => {
+    const user = userEvent.setup()
+    const { container } = render(
+      <Collection initialJson={withAnalyzer({ textAnalyzer: { asciiFold: true, asciiFoldIgnore: ['ae', 'é'] } })} />
+    )
+    await waitForRender(container)
+    expect(readJson(container).properties[0].textAnalyzer.asciiFoldIgnore).toEqual(['é'])
+
+    await user.type(screen.getByPlaceholderText('Add character'), 'oe{Enter}')
+    expect(screen.getByRole('alert').textContent).toContain('single character')
+    expect(readJson(container).properties[0].textAnalyzer.asciiFoldIgnore).toEqual(['é'])
+  })
+
+  it('flags a selected preset that is no longer defined', async () => {
+    const { container } = render(
+      <Collection initialJson={withAnalyzer({ textAnalyzer: { stopwordPreset: 'fr' } })} />
+    )
+    await waitForRender(container)
+
+    const select = screen.getByText('Stopword Preset').parentElement.querySelector('select')
+    expect(select.value).toBe('fr')
+    expect(select.selectedOptions[0].textContent).toContain('not defined')
+    expect(readJson(container).properties[0].textAnalyzer.stopwordPreset).toBe('fr')
   })
 })

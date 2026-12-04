@@ -1,10 +1,8 @@
 /**
  * Tests for invertedIndexConfig fields beyond the original BM25/stopwords set.
  *
- * Currently covers usingBlockMaxWAND (Weaviate >= 1.30.0), which is tri-state:
- * the server's own default flips from false to true for collections created on
- * 1.30 and later, so "unset" has to stay distinguishable from an explicit
- * false.
+ * Currently covers usingBlockMaxWAND (Weaviate >= 1.30.0), which can be pinned
+ * on or left to the server. The server overrides an explicit false.
  */
 import { describe, it, expect } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
@@ -46,14 +44,13 @@ describe('Collection — usingBlockMaxWAND', () => {
     expect(readJson(container).invertedIndexConfig.usingBlockMaxWAND).toBe(true)
   })
 
-  // false is a deliberate opt-out on 1.30+, not a default, so it must survive.
-  it('round-trips false', async () => {
+  it('drops false, which the server overrides anyway', async () => {
     const { container } = render(
       <Collection initialJson={{ class: 'Article', invertedIndexConfig: { usingBlockMaxWAND: false } }} />
     )
     await waitForRender(container)
 
-    expect(readJson(container).invertedIndexConfig.usingBlockMaxWAND).toBe(false)
+    expect(readJson(container)).not.toHaveProperty('invertedIndexConfig')
   })
 
   it('stays unset when the imported config omits it', async () => {
@@ -70,11 +67,6 @@ describe('Collection — usingBlockMaxWAND', () => {
     const { container } = render(<Collection />)
     await waitForRender(container)
     await openInvertedIndex(user)
-
-    await user.selectOptions(blockMaxSelect(), 'false')
-    await waitFor(() => {
-      expect(readJson(container).invertedIndexConfig.usingBlockMaxWAND).toBe(false)
-    })
 
     await user.selectOptions(blockMaxSelect(), 'true')
     await waitFor(() => {

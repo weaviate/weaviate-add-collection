@@ -9,7 +9,7 @@
  * to conflate.
  *
  * Sends raw REST rather than going through the typed client helper, which
- * drops fields it does not model. Requires Weaviate >= 1.37.2 on localhost:8080
+ * drops fields it does not model. Requires Weaviate >= 1.37.0 on localhost:8080
  * (CI runs 1.37.3); see TESTING.md.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'

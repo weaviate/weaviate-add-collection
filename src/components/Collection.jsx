@@ -13,7 +13,18 @@ import RerankerConfigSection from './RerankerConfigSection'
 import { validateCollectionName, sanitizeCollectionName } from '../utils/collectionNameValidator'
 import { DEFAULT_REPLICATION_ASYNC_CONFIG } from '../constants/replicationDefaults'
 import { DEFAULT_INVERTED_INDEX_CONFIG, createDefaultInvertedIndexConfig, buildStopwordPresets } from '../constants/invertedIndexDefaults'
-import { createDefaultShardingConfig, SHARDING_READ_ONLY_KEYS } from '../constants/shardingDefaults'
+import { createDefaultShardingConfig } from '../constants/shardingDefaults'
+import { isSingleCharacter, supportsTextAnalyzer } from '../constants/tokenizationDefaults'
+import { toFiniteInt } from '../utils/numberUtils'
+import { supportsMultiVector } from '../utils/vectorizerUtils'
+
+// Server limits for the MUVERA parameters. Out-of-range values either get the
+// schema rejected (ksim) or make every later insert fail (the other two).
+const MUVERA_LIMITS = {
+  ksim: { min: 1, max: 10 },
+  dprojections: { min: 1 },
+  repetitions: { min: 1 },
+}
 
 /**
  * Build the wire form of vectorIndexConfig.multivector, or undefined when it
@@ -24,11 +35,10 @@ import { createDefaultShardingConfig, SHARDING_READ_ONLY_KEYS } from '../constan
  * because this project emits raw REST schema JSON. Verified against a live
  * Weaviate instance.
  *
- * Numbers use the Number.isFinite + Number.isInteger guard rather than
- * parseInt, so a partially typed "1.5" or "abc" is dropped instead of being
- * emitted as a truncated value or as null.
+ * MUVERA numbers that are partially typed or outside `limits` are dropped, so
+ * the server default applies.
  */
-function buildMultivectorConfig(raw) {
+function buildMultivectorConfig(raw, limits = MUVERA_LIMITS) {
   if (!raw || typeof raw !== 'object' || raw.enabled !== true) return undefined
 
   const multivector = { enabled: true }
@@ -38,12 +48,9 @@ function buildMultivectorConfig(raw) {
 
   if (raw.muvera && raw.muvera.enabled === true) {
     const muvera = { enabled: true }
-    for (const key of ['ksim', 'dprojections', 'repetitions']) {
-      const num = Number(raw.muvera[key])
-      if (raw.muvera[key] !== '' && raw.muvera[key] !== undefined && raw.muvera[key] !== null
-          && Number.isFinite(num) && Number.isInteger(num)) {
-        muvera[key] = num
-      }
+    for (const [key, range] of Object.entries(limits)) {
+      const num = toFiniteInt(raw.muvera[key], range)
+      if (num !== undefined) muvera[key] = num
     }
     multivector.muvera = muvera
   }
@@ -202,7 +209,10 @@ export default function Collection({
           ? {
               textAnalyzer: {
                 asciiFold: p.textAnalyzer.asciiFold ?? false,
-                asciiFoldIgnore: Array.isArray(p.textAnalyzer.asciiFoldIgnore) ? p.textAnalyzer.asciiFoldIgnore : [],
+                // The server rejects multi-character entries, same as the tag input does.
+                asciiFoldIgnore: Array.isArray(p.textAnalyzer.asciiFoldIgnore)
+                  ? p.textAnalyzer.asciiFoldIgnore.filter(isSingleCharacter)
+                  : [],
                 stopwordPreset: p.textAnalyzer.stopwordPreset ?? '',
               }
             }
@@ -233,7 +243,7 @@ export default function Collection({
         index_null_state: cfg.indexNullState ?? d.index_null_state,
         index_property_length: cfg.indexPropertyLength ?? d.index_property_length,
         index_timestamps: cfg.indexTimestamps ?? d.index_timestamps,
-        using_block_max_wand: typeof cfg.usingBlockMaxWAND === 'boolean' ? cfg.usingBlockMaxWAND : null,
+        using_block_max_wand: cfg.usingBlockMaxWAND === true ? true : null,
         stopwords_preset: cfg.stopwords?.preset ?? d.stopwords_preset,
         stopwords_additions: cfg.stopwords?.additions ?? [],
         stopwords_removals: cfg.stopwords?.removals ?? [],
@@ -281,13 +291,16 @@ export default function Collection({
         asyncConfig,
       })
     }
-    // Load shardingConfig from imported JSON if present. Only the three
-    // create-time knobs are kept; the server also returns actualCount,
-    // actualVirtualCount, key, strategy and function, which are read-only.
+    // Load shardingConfig from imported JSON if present. A config carrying
+    // actualCount was read back from a running server, so its counts describe
+    // that cluster (or are all zero for a multi-tenant collection) rather than
+    // anything the user chose. Those are not imported, so the target cluster
+    // picks its own defaults.
     if (initialJson?.shardingConfig && typeof initialJson.shardingConfig === 'object') {
       const cfg = initialJson.shardingConfig
+      const isServerReadback = cfg.actualCount !== undefined
       setShardingConfig(Object.fromEntries(
-        Object.keys(createDefaultShardingConfig()).map(key => [key, cfg[key] != null ? cfg[key] : ''])
+        Object.keys(createDefaultShardingConfig()).map(key => [key, isServerReadback ? '' : cfg[key] ?? ''])
       ))
     }
     // Load generativeConfig from imported JSON if present
@@ -642,15 +655,14 @@ export default function Collection({
     if (invertedIndexConfig.index_null_state !== defaults.index_null_state) invertedIndexJson.indexNullState = invertedIndexConfig.index_null_state;
     if (invertedIndexConfig.index_property_length !== defaults.index_property_length) invertedIndexJson.indexPropertyLength = invertedIndexConfig.index_property_length;
     if (invertedIndexConfig.index_timestamps !== defaults.index_timestamps) invertedIndexJson.indexTimestamps = invertedIndexConfig.index_timestamps;
-    // Note the wire key capitalises WAND. Emitted only when explicitly chosen,
-    // since null means "let the server decide" -- and false is a real choice
-    // here, not a default, so it must be emitted.
-    if (typeof invertedIndexConfig.using_block_max_wand === 'boolean') {
-      invertedIndexJson.usingBlockMaxWAND = invertedIndexConfig.using_block_max_wand;
+    // Note the wire key capitalises WAND. Anything but true means "let the
+    // server decide"; the server ignores an explicit false.
+    if (invertedIndexConfig.using_block_max_wand === true) {
+      invertedIndexJson.usingBlockMaxWAND = true;
     }
     if (Object.keys(stopwords).length > 0) invertedIndexJson.stopwords = stopwords;
 
-    // User-defined stopword presets (Weaviate >= 1.37.2), converted from the
+    // User-defined stopword presets (Weaviate >= 1.37.0), converted from the
     // UI's ordered rows and with half-finished rows dropped.
     const stopwordPresets = buildStopwordPresets(invertedIndexConfig.stopwords_presets);
     if (Object.keys(stopwordPresets).length > 0) invertedIndexJson.stopwordPresets = stopwordPresets;
@@ -749,16 +761,7 @@ export default function Collection({
     if (replicationConfig.factor >= 2 && replicationConfig.asyncEnabled) {
       const ac = replicationConfig.asyncConfig || {};
       const asyncConfigJson = {};
-      // Coerce to a finite integer; drop NaN/Infinity/non-integer so
-      // JSON.stringify never emits null for an unparseable value.
-      // Note: scientific notation that resolves to an integer (e.g. "1e2") is
-      // accepted because Number.isInteger(Number("1e2")) is true.
-      const toFiniteInt = (value) => {
-        const num = Number(value);
-        return Number.isFinite(num) && Number.isInteger(num) ? num : undefined;
-      };
       const setIfInt = (key) => {
-        if (ac[key] === '' || ac[key] === null || ac[key] === undefined) return;
         const v = toFiniteInt(ac[key]);
         if (v !== undefined) asyncConfigJson[key] = v;
       };
@@ -782,20 +785,14 @@ export default function Collection({
 
   // Update JSON with sharding configuration
   useEffect(() => {
-    const toFiniteInt = (value) => {
-      const num = Number(value);
-      return Number.isFinite(num) && Number.isInteger(num) ? num : undefined;
-    };
-
     const shardingJson = {};
-    Object.entries(shardingConfig).forEach(([key, value]) => {
-      // Read-only server fields are never emitted, even if an imported schema
-      // carried them.
-      if (SHARDING_READ_ONLY_KEYS.includes(key)) return;
-      if (value === '' || value === null || value === undefined) return;
-      const num = toFiniteInt(value);
-      if (num !== undefined) shardingJson[key] = num;
-    });
+    // The server rejects a schema with both shardingConfig and multi-tenancy.
+    if (!multiTenancyConfig.enabled) {
+      Object.entries(shardingConfig).forEach(([key, value]) => {
+        const num = toFiniteInt(value, { min: 1 });
+        if (num !== undefined) shardingJson[key] = num;
+      });
+    }
 
     setGeneratedJson((prev) => {
       if (Object.keys(shardingJson).length === 0) {
@@ -804,7 +801,7 @@ export default function Collection({
       }
       return { ...prev, shardingConfig: shardingJson };
     });
-  }, [shardingConfig]);
+  }, [shardingConfig, multiTenancyConfig.enabled]);
 
   // Update JSON with generative configuration
   useEffect(() => {
@@ -964,7 +961,8 @@ export default function Collection({
         // Always include tokenization for text type
         result.tokenization = p.tokenization || 'word'
 
-        // textAnalyzer (Weaviate >= 1.37.2). Emitted in the flat wire shape,
+        // textAnalyzer (Weaviate >= 1.37.0). Emitted in the flat wire shape,
+        // only where the server accepts one at all (see supportsTextAnalyzer),
         // and only for the parts that differ from the server defaults:
         //   - asciiFold: false is the default, so never emit it
         //   - asciiFoldIgnore is meaningless without asciiFold: true
@@ -974,7 +972,7 @@ export default function Collection({
         // defined on the collection. The picker only offers presets that will
         // be emitted, so this happens only for an imported schema that was
         // already inconsistent, or for a preset emptied after it was picked --
-        // and in both cases surfacing what the user set (and letting the server
+        // and in both cases flagging it in the picker and surfacing what the user set (and letting the server
         // reject it) beats silently dropping it from their schema.
         const textAnalyzer = {}
         if (p.textAnalyzer?.asciiFold === true) {
@@ -988,7 +986,7 @@ export default function Collection({
         if (stopwordPreset && result.tokenization === 'word') {
           textAnalyzer.stopwordPreset = stopwordPreset
         }
-        if (Object.keys(textAnalyzer).length > 0) {
+        if (Object.keys(textAnalyzer).length > 0 && supportsTextAnalyzer(result)) {
           result.textAnalyzer = textAnalyzer
         }
       } else {
@@ -1243,9 +1241,10 @@ export default function Collection({
             if (outKey === 'quantizer') return
 
             // multivector is HNSW-only -- the server has no such setting on a
-            // flat index, and this branch serves both types.
+            // flat index, and this branch serves both types. It is also
+            // rejected for vectorizers that produce a single vector.
             if (outKey === 'multivector') {
-              if (config.indexType !== 'hnsw') return
+              if (config.indexType !== 'hnsw' || !supportsMultiVector(config)) return
               const multivector = buildMultivectorConfig(value)
               if (multivector) indexConfig.multivector = multivector
               return
@@ -1656,7 +1655,7 @@ export default function Collection({
             <ShardingConfigSection
               config={shardingConfig}
               setConfig={setShardingConfig}
-              replicationFactor={replicationConfig.factor}
+              multiTenancyEnabled={multiTenancyConfig.enabled}
             />
           </div>
         )}

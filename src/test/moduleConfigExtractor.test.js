@@ -69,41 +69,20 @@ describe('multi2multivec-weaviate (Multi2MultivecWeaviateConfig)', () => {
   })
 })
 
-describe('text2vec-google-gemini (Text2VecGoogleGeminiConfig)', () => {
-  it('exposes model and titleProperty', () => {
-    const byName = Object.fromEntries(
-      getModuleConfigFields('text2vec-google-gemini').map(f => [f.name, f])
-    )
-
-    expect(byName.model?.type).toBe('string')
-    expect(byName.titleProperty?.type).toBe('string')
+// The client rewrites these helper names before sending; the server answers
+// "no module with name ... present" to the literal ones.
+describe('client-only vectorizer aliases', () => {
+  it.each([
+    'multi2vec-google-gemini', 'text2vec-azure-openai', 'text2vec-google-ai-studio', 'text2vec-google-gemini',
+  ])('%s is not offered', (alias) => {
+    expect(getVectorizerModuleOptions().map(o => o.value)).not.toContain(alias)
   })
 
-  it('matches the deprecated text2vec-google-ai-studio it replaces', () => {
-    const gemini = getModuleConfigFields('text2vec-google-gemini').map(f => f.name).sort()
-    const aiStudio = getModuleConfigFields('text2vec-google-ai-studio').map(f => f.name).sort()
-
-    expect(gemini).toEqual(aiStudio)
-  })
-})
-
-describe('multi2vec-google-gemini (Multi2VecGoogleGeminiConfig)', () => {
-  // The client types this as Omit<Multi2VecGoogleConfig, 'location' | 'projectId' | 'apiEndpoint'>.
-  it('drops the GCP-only fields from multi2vec-google', () => {
-    const names = getModuleConfigFields('multi2vec-google-gemini').map(f => f.name)
-
-    expect(names).not.toContain('location')
-    expect(names).not.toContain('projectId')
-    expect(names).not.toContain('apiEndpoint')
-  })
-
-  it('keeps every other multi2vec-google field', () => {
-    const gemini = new Set(getModuleConfigFields('multi2vec-google-gemini').map(f => f.name))
-    const inherited = getModuleConfigFields('multi2vec-google')
-      .map(f => f.name)
-      .filter(n => !['location', 'projectId', 'apiEndpoint'].includes(n))
-
-    expect(inherited.filter(n => !gemini.has(n))).toEqual([])
+  it('keeps their settings reachable on the real modules', () => {
+    const names = m => getModuleConfigFields(m).map(f => f.name)
+    expect(names('text2vec-google')).toContain('apiEndpoint')
+    expect(names('multi2vec-google')).toContain('apiEndpoint')
+    expect(names('text2vec-openai')).toEqual(expect.arrayContaining(['resourceName', 'deploymentId']))
   })
 })
 

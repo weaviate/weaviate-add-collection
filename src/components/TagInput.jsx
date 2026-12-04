@@ -12,14 +12,20 @@ import React, { useId, useState } from 'react';
  * useId-generated id rather than a hardcoded one, and the per-tag remove
  * buttons name both the tag and the list -- "×" alone is meaningless to a
  * screen reader, and "Remove en" is ambiguous when two lists are visible.
+ *
+ * `validate` may return an error message to refuse a tag; it is shown under the
+ * input and the typed text is kept so it can be corrected.
  */
-export default function TagInput({ tags, setTags, label, placeholder = 'Add tag' }) {
+export default function TagInput({ tags, setTags, label, placeholder = 'Add tag', validate }) {
   const [input, setInput] = useState('');
+  const [error, setError] = useState(null);
   const inputId = useId();
 
   const addTag = () => {
     const value = input.trim();
-    if (value && !tags.includes(value)) {
+    const problem = value && validate ? validate(value) : null;
+    setError(problem);
+    if (value && !problem && !tags.includes(value)) {
       setTags([...tags, value]);
       setInput('');
     }
@@ -68,7 +74,7 @@ export default function TagInput({ tags, setTags, label, placeholder = 'Add tag'
           id={inputId}
           type="text"
           value={input}
-          onChange={e => setInput(e.target.value)}
+          onChange={e => { setInput(e.target.value); setError(null); }}
           onKeyDown={e => {
             if (e.key === 'Enter') {
               e.preventDefault();
@@ -87,6 +93,7 @@ export default function TagInput({ tags, setTags, label, placeholder = 'Add tag'
           cursor: 'pointer',
         }} aria-label={label ? `Add to ${label}` : 'Add'}>Add</button>
       </div>
+      {error && <small role="alert" style={{ color: '#dc2626', display: 'block', marginTop: '4px' }}>{error}</small>}
     </div>
   );
 }

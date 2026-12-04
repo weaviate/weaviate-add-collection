@@ -3,6 +3,7 @@ import { indexTypeOptions, getVectorizerModuleOptions } from '../constants/optio
 import ModuleConfigForm from './ModuleConfigForm'
 import { VersionGated, useVersionFilteredOptions } from '../context/VersionContext'
 import DOC_LINKS from '../constants/docLinks.json'
+import { isMultiVectorModule, supportsMultiVector } from '../utils/vectorizerUtils'
 
 export default function VectorConfigItem({
   value,
@@ -17,7 +18,13 @@ export default function VectorConfigItem({
   const vectorizerOptions = useVersionFilteredOptions(getVectorizerModuleOptions(availableModules))
 
   // Version-filtered index type options (removes 'dynamic' if below 1.25.0)
-  const filteredIndexTypeOptions = useVersionFilteredOptions(indexTypeOptions)
+  // Multi-vector modules can only be indexed with HNSW.
+  const needsMultiVectorIndex = !value.bringOwnVectors && isMultiVectorModule(value.vectorizer)
+  const filteredIndexTypeOptions = useVersionFilteredOptions(indexTypeOptions).map(opt => (
+    needsMultiVectorIndex && !opt.disabled && opt.value !== 'hnsw'
+      ? { ...opt, disabled: true, helpText: 'Not supported by multi-vector modules' }
+      : opt
+  ))
   // Whether RQ quantization is available in the current version
   const filteredFlatQuantizerOptions = useVersionFilteredOptions([
     { value: 'none', label: 'None' },
@@ -58,6 +65,12 @@ export default function VectorConfigItem({
 
   function update(field, val) {
     onChange({ ...value, [field]: val })
+  }
+
+  function updateVectorizer(vectorizer) {
+    const next = { ...value, vectorizer }
+    if (isMultiVectorModule(vectorizer)) next.indexType = 'hnsw'
+    onChange(next)
   }
 
   function updateModuleConfig(moduleConfig) {
@@ -324,7 +337,7 @@ export default function VectorConfigItem({
                       <label>Vectorizer Module</label>
                       <select
                         value={value.vectorizer || ''}
-                        onChange={(e) => update('vectorizer', e.target.value)}
+                        onChange={(e) => updateVectorizer(e.target.value)}
                       >
                         <option value="">Select a vectorizer module...</option>
                         {vectorizerOptions.map((opt) => (
@@ -531,6 +544,7 @@ export default function VectorConfigItem({
                       <small className="hint">Skip building the HNSW index (default: false)</small>
                     </div>
 
+                    {supportsMultiVector(value) && (
                     <VersionGated featureId="multiVectorHnsw">
                       <div className="nested-section">
                         <div className="nested-section-title">Multi-Vector (ColBERT)</div>
@@ -546,8 +560,9 @@ export default function VectorConfigItem({
                             Enable Multi-Vector
                           </label>
                           <small className="hint">
-                            Stores several vectors per object instead of one. Required by the
-                            ColBERT-style modules (text2multivec-*, multi2multivec-*).
+                            Stores several vectors per object instead of one. Available for your
+                            own vectors and for the ColBERT-style modules (text2multivec-*,
+                            multi2multivec-*).
                           </small>
                         </div>
 
@@ -593,10 +608,12 @@ export default function VectorConfigItem({
                                         id={`hnsw-muvera-ksim-${index}`}
                                         type="number"
                                         step="1"
+                                        min="1"
+                                        max="10"
                                         value={value.indexConfig?.multivector?.muvera?.ksim ?? ''}
                                         onChange={(e) => updateMuvera('ksim', e.target.value)}
                                       />
-                                      <small className="hint">Number of SimHash projections (default: 4)</small>
+                                      <small className="hint">Number of SimHash projections. Range: 1–10 (default: 4)</small>
                                     </div>
                                     <div className="field">
                                       <label htmlFor={`hnsw-muvera-dprojections-${index}`}>DProjections</label>
@@ -604,10 +621,11 @@ export default function VectorConfigItem({
                                         id={`hnsw-muvera-dprojections-${index}`}
                                         type="number"
                                         step="1"
+                                        min="1"
                                         value={value.indexConfig?.multivector?.muvera?.dprojections ?? ''}
                                         onChange={(e) => updateMuvera('dprojections', e.target.value)}
                                       />
-                                      <small className="hint">Dimensionality of each projection (default: 16)</small>
+                                      <small className="hint">Dimensionality of each projection. Minimum: 1 (default: 16)</small>
                                     </div>
                                     <div className="field">
                                       <label htmlFor={`hnsw-muvera-repetitions-${index}`}>Repetitions</label>
@@ -615,10 +633,11 @@ export default function VectorConfigItem({
                                         id={`hnsw-muvera-repetitions-${index}`}
                                         type="number"
                                         step="1"
+                                        min="1"
                                         value={value.indexConfig?.multivector?.muvera?.repetitions ?? ''}
                                         onChange={(e) => updateMuvera('repetitions', e.target.value)}
                                       />
-                                      <small className="hint">Number of encoding repetitions (default: 10)</small>
+                                      <small className="hint">Number of encoding repetitions. Minimum: 1 (default: 10)</small>
                                     </div>
                                   </>
                                 )}
@@ -628,6 +647,7 @@ export default function VectorConfigItem({
                         )}
                       </div>
                     </VersionGated>
+                    )}
                   </div>
                 )}
 

@@ -21,7 +21,7 @@ Before running the tests, you need to have:
      cr.weaviate.io/semitechnologies/weaviate:1.37.3
    ```
 
-   CI pins `1.37.3`. Some tests need at least `1.37.2` (the v1.37 tokenization
+   CI pins `1.37.3`. Some tests need at least `1.37.0` (the v1.37 tokenization
    config), so pin the tag rather than using `latest` if you want the local run
    to match CI.
 
@@ -88,7 +88,7 @@ through it tests the helper rather than the generated schema.
 ### `Collection.tokenizationLive.test.jsx`
 Posts the component's generated JSON verbatim to `/v1/schema` and reads it back,
 checking that `textAnalyzer` and `invertedIndexConfig.stopwordPresets` survive
-unchanged. Needs Weaviate >= 1.37.2.
+unchanged. Needs Weaviate >= 1.37.0.
 
 ## Troubleshooting
 

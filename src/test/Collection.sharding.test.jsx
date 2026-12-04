@@ -1,10 +1,8 @@
 /**
  * Tests for the sharding configuration section.
  *
- * Only three of the shardingConfig fields are settable at create time. The
- * server reports back actualCount, actualVirtualCount, key, strategy and
- * function as well; those must survive an import without being echoed back
- * into the generated schema.
+ * Only desiredCount and virtualPerPhysical take effect at create time, and the
+ * server rejects shardingConfig together with multi-tenancy.
  */
 import { describe, it, expect } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
@@ -37,7 +35,7 @@ describe('Collection — shardingConfig', () => {
     expect(readJson(container)).not.toHaveProperty('shardingConfig')
   })
 
-  it('round-trips the three create-time fields', async () => {
+  it('round-trips the create-time fields and drops the computed one', async () => {
     const { container } = render(
       <Collection initialJson={{
         class: 'Article',
@@ -46,38 +44,32 @@ describe('Collection — shardingConfig', () => {
     )
     await waitForRender(container)
 
-    expect(readJson(container).shardingConfig).toEqual({
-      desiredCount: 3,
-      virtualPerPhysical: 128,
-      desiredVirtualCount: 384,
-    })
+    expect(readJson(container).shardingConfig).toEqual({ desiredCount: 3, virtualPerPhysical: 128 })
   })
 
-  // A schema exported from a live server carries these; they are outputs, and
-  // sending them back is not meaningful.
-  it('accepts but never re-emits the server-only fields', async () => {
+  // Its counts describe the source cluster, not a choice to carry over.
+  it('does not import a config read back from a server', async () => {
     const { container } = render(
       <Collection initialJson={{
         class: 'Article',
         shardingConfig: {
-          desiredCount: 2,
-          virtualPerPhysical: 128,
-          desiredVirtualCount: 256,
-          actualCount: 2,
-          actualVirtualCount: 256,
-          key: '_id',
-          strategy: 'hash',
-          function: 'murmur3',
+          desiredCount: 3, virtualPerPhysical: 128, desiredVirtualCount: 384,
+          actualCount: 3, actualVirtualCount: 384, key: '_id', strategy: 'hash', function: 'murmur3',
         },
       }} />
     )
     await waitForRender(container)
 
-    const sharding = readJson(container).shardingConfig
-    expect(sharding).toEqual({ desiredCount: 2, virtualPerPhysical: 128, desiredVirtualCount: 256 })
-    for (const key of ['actualCount', 'actualVirtualCount', 'key', 'strategy', 'function']) {
-      expect(sharding).not.toHaveProperty(key)
-    }
+    expect(readJson(container)).not.toHaveProperty('shardingConfig')
+  })
+
+  it.each([0, -2])('drops %s, which would create a class without an index', async (desiredCount) => {
+    const { container } = render(
+      <Collection initialJson={{ class: 'Article', shardingConfig: { desiredCount } }} />
+    )
+    await waitForRender(container)
+
+    expect(readJson(container)).not.toHaveProperty('shardingConfig')
   })
 
   it('emits only the fields that are set', async () => {
@@ -121,14 +113,8 @@ describe('Collection — shardingConfig', () => {
   })
 })
 
-describe('Collection — sharding and replication coexistence', () => {
-  // Weaviate treats the two as mutually exclusive, but Collection.jsx emits
-  // each from its own effect and auto-sets the replication factor from
-  // nodesNumber. Enforcing exclusivity would require coordinating two
-  // independent effects, so the UI warns and the server has the final say.
-  // This test records that deliberate choice.
-  it('emits both when both are set, and warns in the UI', async () => {
-    const user = userEvent.setup()
+describe('Collection — sharding alongside other sections', () => {
+  it('is emitted together with replication', async () => {
     const { container } = render(
       <Collection nodesNumber={3} initialJson={{
         class: 'Article',
@@ -141,19 +127,21 @@ describe('Collection — sharding and replication coexistence', () => {
     const json = readJson(container)
     expect(json.replicationConfig.factor).toBe(3)
     expect(json.shardingConfig).toEqual({ desiredCount: 2 })
-
-    await openSharding(user)
-    expect(screen.getByText(/mutually exclusive/i)).toBeTruthy()
   })
 
-  it('shows no warning when only sharding is set', async () => {
+  it('is left out, with a notice, when multi-tenancy is enabled', async () => {
     const user = userEvent.setup()
     const { container } = render(
-      <Collection initialJson={{ class: 'Article', shardingConfig: { desiredCount: 2 } }} />
+      <Collection initialJson={{
+        class: 'Article',
+        multiTenancyConfig: { enabled: true },
+        shardingConfig: { desiredCount: 2 },
+      }} />
     )
     await waitForRender(container)
-    await openSharding(user)
 
-    expect(screen.queryByText(/mutually exclusive/i)).toBeNull()
+    expect(readJson(container)).not.toHaveProperty('shardingConfig')
+    await openSharding(user)
+    expect(screen.getByText(/multi-tenancy is enabled/i)).toBeTruthy()
   })
 })

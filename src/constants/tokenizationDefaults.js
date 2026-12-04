@@ -1,5 +1,5 @@
 /**
- * Defaults for the per-property textAnalyzer config (Weaviate >= 1.37.2).
+ * Defaults for the per-property textAnalyzer config (Weaviate >= 1.37.0).
  *
  * stopwordPreset is '' rather than null so the <select> stays controlled and
  * "" can mean "inherit the collection-level invertedIndexConfig.stopwords",
@@ -32,3 +32,15 @@ export const createDefaultTextAnalyzer = () => ({
 
 /** Built-in presets the server always understands, offered alongside any user-defined ones. */
 export const BUILTIN_STOPWORD_PRESETS = ['en', 'none']
+
+/** Tokenizations the server accepts a textAnalyzer on; gse, gse_ch and kagome_* are rejected. */
+const TEXT_ANALYZER_TOKENIZATIONS = ['word', 'lowercase', 'whitespace', 'field', 'trigram']
+
+/** Whether the server accepts a textAnalyzer on this text property. */
+export const supportsTextAnalyzer = ({ tokenization, indexSearchable, indexFilterable }) =>
+  TEXT_ANALYZER_TOKENIZATIONS.includes(tokenization || 'word') &&
+  ((indexSearchable ?? true) || (indexFilterable ?? true))
+
+/** asciiFoldIgnore entries must be one character, counted after NFC like the server does. */
+export const isSingleCharacter = (entry) =>
+  typeof entry === 'string' && [...entry.normalize('NFC')].length === 1
